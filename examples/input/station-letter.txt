@@ -1,0 +1,28 @@
+A letter from the north station
+
+At sunrise, the operator at the north station opened a window and listened.
+The valley was quiet, except for the river and the steady ticking of the clock.
+On the desk lay a message from the south station.
+
+The message was simple. The bridge was open, the train was on time, and the
+first shipment of books would reach the valley before noon. A short message
+like that could change the plans of an entire village.
+
+The operator wrote a reply. The school would send two carts to the bridge.
+The library would send a third. By the time the train arrived, every book
+would have a place to go.
+
+At the north station, a machine counted every letter, every space, and every
+line break in the reply. The most common letters received short codes. The
+other letters received longer codes. No code was the beginning of another,
+so the machine at the south station could read the bits without separators.
+
+While the reply travelled south, a second message travelled north. The two
+stations could listen and speak at the same time. Neither operator needed
+to wait for the other to finish.
+
+When the last bit arrived, the machine at the south station put the letters
+back in order. The spaces were in their proper places. Every line ended
+exactly where it had ended on the original page.
+
+At noon, the train crossed the bridge. The carts were waiting.

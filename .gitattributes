@@ -1,0 +1,3 @@
+# Preserve the exact bytes in the worked Huffman examples and their measured results.
+examples/input/*.txt text eol=lf
+*.huf binary
