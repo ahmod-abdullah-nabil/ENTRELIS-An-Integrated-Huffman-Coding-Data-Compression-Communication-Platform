@@ -1,0 +1,72 @@
+/* Keep the work surfaces white. Reserve the deepest colors for navigation,
+   the tree toolbar, and the action that advances the current workflow. */
+QLabel[role="mark"] {
+    background: qlineargradient(x1:0,y1:0,x2:0.8,y2:1,stop:0 @accent,stop:1 @pine);
+    border-color: @pine;
+}
+QLabel[role="tagline"] { color: @ash; }
+QLabel[role="pageHeading"], QLabel[role="fileName"] { color: @pine; }
+QLabel[role="sectionHeading"] { font-size: 17px; font-weight: 650; }
+QLabel[role="railText"], QPushButton[role="stationNav"] { color: white; }
+QLabel#railStatus { color: @tea; }
+QLabel[role="statusDot"], QLabel[role="verified"] { background: @accent; border-color: @accent; }
+QPushButton[role="stationNav"]:hover:!checked { background: @accent; }
+QPushButton[role="stationNav"]:focus { border-color: @sky; }
+QPushButton[role="tool"], QPushButton[role="quick"], QPushButton[role="mini"] { color: @pine; }
+QPushButton[role="tool"]:disabled { color: @disabled; }
+QPushButton[role="primary"]:enabled:hover, QPushButton#sendArchive:enabled:hover,
+QPushButton[workflowPrimary="true"]:enabled:hover { background: @pine; }
+QPushButton:focus, QLineEdit:focus, QSpinBox:focus, QPlainTextEdit:focus { border-color: @accent; }
+QLabel[role="number"] { color: @pine; }
+QLabel[role="number"][state="done"] { color: @pine; background: @tea; border-color: #9abfa6; }
+QLabel[role="number"][state="next"] { color: white; background: @accent; border-color: @pine; }
+QLabel[role="saved"], QLabel[role="stationBadge"] { color: @pine; background: @tea; border-color: #b5d2b6; }
+
+/* Studio and analysis */
+QWidget[role="panelHeading"] {
+    background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #edf5ec,stop:1 #f9fcfa);
+}
+QWidget[role="panelHeading"][tree="true"] {
+    background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 @pine,stop:1 @accent);
+    border-bottom-color: @pine;
+}
+QWidget[tree="true"] QLabel { color: white; }
+QWidget[tree="true"] QPushButton[role="mini"] {
+    background: rgba(255,255,255,24); border: 1px solid rgba(255,255,255,79);
+    border-radius: 6px; color: white; font-weight: 700;
+}
+QWidget[tree="true"] QPushButton[role="mini"]:hover { background: rgba(255,255,255,54); }
+QWidget[tree="true"] QPushButton[role="mini"]:focus { border-color: white; }
+QWidget[tree="true"] QPushButton[role="mini"]:disabled { color: @sky; background: @pine; }
+QHeaderView::section, QLabel[role="hexHeader"] { color: #264850; }
+QTableView::item:selected { background: @tea; color: @pine; }
+QTableView::item:focus { border: none; border-bottom: 1px solid @rule; }
+QPlainTextEdit#studioBits { color: @pine; border-color: @tea; }
+QLabel[role="metricLabel"], QLabel[role="legend"], QLabel[role="reportText"] { color: #48615d; }
+QWidget[role="machine"] { background: #f2f8f2; border-color: #d5e5d4; }
+QWidget[role="machine"][remote="true"] { background: #eff6f8; border-color: @sky; }
+QLabel#direction { font-weight: 700; }
+QProgressBar { background: #dfeae9; }
+QProgressBar::chunk, QProgressBar#archiveBar::chunk { background: @accent; }
+QProgressBar#sourceBar::chunk, QProgressBar[direction="receive"]::chunk { background: #56889a; }
+QProgressBar[textVisible="true"] { background: #f0f5f5; color: @pine; font-weight: 600; }
+QProgressBar[textVisible="true"]::chunk { background: @tea; }
+QProgressBar[textVisible="true"][incoming="true"]::chunk { background: @sky; }
+
+/* Archive and settings */
+QWidget[role="archiveDrop"] {
+    background: qlineargradient(x1:0,y1:0,x2:0.8,y2:1,stop:0 #eaf4f6,stop:0.52 white,stop:1 #e9f3e8);
+    border-color: #85aaa1;
+}
+QLabel#decodeMessage { background: #edf5ec; border-color: @tea; }
+QLabel#decodeMessage[error="true"] { background: #fff6f2; border-color: #e8c7ba; }
+QPushButton#themeLight:checked { background: @tea; color: @pine; }
+QWidget#preferences QComboBox, QLineEdit, QSpinBox { background: #fbfdfd; }
+QWidget#preferences QKeySequenceEdit QLineEdit { background: @tint; color: @pine; }
+QWidget#preferences QComboBox::down-arrow { image: url(:/studio/icons/chevron.svg); width: 16px; height: 16px; }
+QCheckBox::indicator { background: white; border-color: #799d91; }
+QCheckBox::indicator:hover { border-color: @pine; background: #f1f7ef; }
+QCheckBox::indicator:checked { background: @accent; }
+QCheckBox::indicator:checked:hover { background: @pine; }
+QCheckBox::indicator:focus { border-color: @pine; }
+QScrollBar::handle:hover { background: @accent; }

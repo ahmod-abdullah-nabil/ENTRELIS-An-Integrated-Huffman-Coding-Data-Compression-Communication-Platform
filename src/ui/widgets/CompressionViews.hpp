@@ -1,0 +1,33 @@
+#pragma once
+
+#include "format/CompressionReport.hpp"
+
+#include <QWidget>
+
+#include <functional>
+
+namespace entrelis::ui {
+
+class CompressionAnalysis final : public QWidget
+{
+    Q_OBJECT
+
+public:
+    enum class View { Frequencies, Tree, Codes };
+
+    explicit CompressionAnalysis(QWidget* parent, View view, bool compact = false);
+    void setReport(format::CompressionSnapshot report);
+    void refreshTheme();
+    void traceSymbol(int symbol);
+
+signals:
+    void symbolPicked(int symbol);
+
+private:
+    std::function<void(int)> trace_;
+    std::function<void()> refreshTree_;
+    format::CompressionSnapshot report_;
+    std::function<void(const format::CompressionSnapshot&)> updateView_;
+};
+
+} // namespace entrelis::ui

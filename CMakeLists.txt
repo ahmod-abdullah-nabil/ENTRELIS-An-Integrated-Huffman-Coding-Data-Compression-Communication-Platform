@@ -24,6 +24,79 @@ install(FILES
     DESTINATION examples
 )
 
+option(ENTRELIS_BUILD_GUI "Build the Qt desktop application" ON)
+if(ENTRELIS_BUILD_GUI)
+    find_package(Qt6 6.12.1 REQUIRED COMPONENTS Widgets Network Concurrent)
+    qt_standard_project_setup()
+
+    add_library(entrelis_transfer STATIC
+        src/networking/security/SessionCipher.cpp
+        src/networking/security/SessionCipher.hpp
+        src/networking/transfer/ArchiveLink.cpp
+        src/networking/transfer/ArchiveLink.hpp
+    )
+    target_include_directories(entrelis_transfer PUBLIC src)
+    target_link_libraries(entrelis_transfer PUBLIC Qt6::Network PRIVATE Qt6::Concurrent)
+    if(WIN32)
+        target_link_libraries(entrelis_transfer PRIVATE bcrypt)
+    endif()
+
+    qt_add_executable(entrelis WIN32 app/main.cpp)
+    qt_add_library(entrelis_station STATIC
+        src/application/services/Inspection.cpp
+        src/application/services/StationFiles.cpp
+    )
+    target_link_libraries(entrelis_station PUBLIC Qt6::Core entrelis_format)
+
+    qt_add_library(entrelis_ui STATIC
+        src/ui/MainWindow.cpp
+        src/ui/MainWindow.hpp
+        src/ui/pages/DecoderPage.cpp
+        src/ui/pages/DecoderPage.hpp
+        src/ui/pages/SettingsPage.cpp
+        src/ui/pages/SettingsPage.hpp
+        src/ui/pages/StudioPage.cpp
+        src/ui/pages/StudioPage.hpp
+        src/ui/themes/StudioStyle.cpp
+        src/ui/themes/StudioStyle.hpp
+        src/ui/widgets/CompressionViews.cpp
+        src/ui/widgets/CompressionViews.hpp
+        src/ui/widgets/StationHelp.cpp
+        src/ui/widgets/StationHelp.hpp
+        src/ui/widgets/StudioArtwork.cpp
+        src/ui/widgets/StudioArtwork.hpp
+    )
+    qt_add_resources(entrelis_ui botanical
+        PREFIX "/studio"
+        BASE resources
+        FILES
+            resources/icons/check.svg
+            resources/icons/chevron.svg
+            resources/icons/chevron-dark.svg
+            resources/images/foliage.png
+            resources/styles/station.qss
+            resources/styles/light.qss
+    )
+    target_include_directories(entrelis_ui PUBLIC src)
+    target_compile_definitions(entrelis_ui PRIVATE ENTRELIS_VERSION="${PROJECT_VERSION}")
+    target_link_libraries(entrelis_ui PUBLIC Qt6::Widgets PRIVATE Qt6::Concurrent entrelis_station entrelis_transfer)
+    target_link_libraries(entrelis PRIVATE entrelis_ui)
+
+    install(TARGETS entrelis RUNTIME DESTINATION bin)
+    if(WIN32)
+        install(FILES docs/QuickStart.txt DESTINATION .)
+        target_sources(entrelis PRIVATE resources/entrelis.rc)
+        target_include_directories(entrelis PRIVATE resources)
+        install(FILES resources/icons/ENTRELIS.ico DESTINATION .)
+        qt_generate_deploy_app_script(
+            TARGET entrelis
+            OUTPUT_SCRIPT deploy_station
+            NO_TRANSLATIONS
+        )
+        install(SCRIPT ${deploy_station})
+    endif()
+endif()
+
 option(BUILD_TESTING "Enable ENTRELIS tests" OFF)
 include(CTest)
 if(BUILD_TESTING)

@@ -1,0 +1,1010 @@
+#include "ui/MainWindow.hpp"
+#include "ui/themes/StudioStyle.hpp"
+#include "application/services/StationFiles.hpp"
+
+#include <QAction>
+#include <QButtonGroup>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFile>
+#include <QFileDialog>
+#include <QGraphicsItem>
+#include <QGraphicsView>
+#include <QKeySequenceEdit>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QPlainTextEdit>
+#include <QPointer>
+#include <QPushButton>
+#include <QSettings>
+#include <QSpinBox>
+#include <QStackedWidget>
+#include <QTableView>
+#include <QTemporaryDir>
+#include <QTextEdit>
+#include <QTimer>
+#include <QtTest>
+
+using entrelis::ui::MainWindow;
+
+namespace {
+void capturePopup(QWidget* widget, const QString& name)
+{
+    const auto folder = qEnvironmentVariable("ENTRELIS_SCREENSHOTS");
+    if (!folder.isEmpty()) {
+        QCoreApplication::processEvents();
+        QVERIFY(widget->grab().save(folder + "/" + name + ".png"));
+    }
+}
+
+void selectFile(QPushButton* button, const QString& path)
+{
+    QVERIFY(button);
+    QVERIFY(button->isEnabled());
+    QTimer::singleShot(0, button, [path] {
+        auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        dialog->selectFile(path);
+        QMetaObject::invokeMethod(dialog, "accept");
+    });
+    button->click();
+}
+
+void writeFile(const QString& path, const QByteArray& contents)
+{
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(contents), contents.size());
+}
+
+// Layout changes arrive in several queued passes. Wait until the height stops changing.
+int settledHeight(QWidget* widget)
+{
+    int height = 0;
+    do {
+        height = widget->height();
+        QTest::qWait(50);
+    } while (height != widget->height());
+    return height;
+}
+
+// Start both listeners on free ports and point each station at the other.
+void connectStations(MainWindow& first, MainWindow& second)
+{
+    for (auto* window : {&first, &second}) {
+        window->findChild<QSpinBox*>("listenPort")->setValue(0);
+        window->findChild<QPushButton*>("listenForArchive")->click();
+    }
+    const auto port = [](MainWindow& window) { return window.findChild<QLabel*>("boundPort")->text().toInt(); };
+    QVERIFY(port(first) > 0 && port(second) > 0);
+    first.findChild<QSpinBox*>("peerPort")->setValue(port(second));
+    second.findChild<QSpinBox*>("peerPort")->setValue(port(first));
+}
+
+void dropArchive(MainWindow& window, const QString& path)
+{
+    QMimeData data;
+    data.setUrls({QUrl::fromLocalFile(path)});
+    auto* station = window.centralWidget();
+    const auto center = station->rect().center();
+    QDragEnterEvent enter(center, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(station, &enter);
+    QVERIFY(enter.isAccepted());
+    QDropEvent drop(center, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(station, &drop);
+    QVERIFY(drop.isAccepted());
+}
+}
+
+class StationTest final : public QObject
+{
+    Q_OBJECT
+
+    QTemporaryDir preferences_;
+private slots:
+    void initTestCase()
+    {
+        QVERIFY(preferences_.isValid());
+        QCoreApplication::setOrganizationName("EntrelisTests");
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, preferences_.path());
+        entrelis::ui::configureApplicationStyle(*qApp);
+        qApp->setAttribute(Qt::AA_DontUseNativeDialogs);
+    }
+    void renderStudio();
+    void selectsAndCancelsSettingsChoices();
+    void stationMenuTracksPageAndShortcutChanges();
+    void opensStationMenuAndFollowsWalkthrough();
+    void lightPaletteReturnsAfterSwitchingThemes();
+    void studioRowsAlignAcrossThemesAndSizes();
+    void buildsBeforeWritingAndRoundTripsAcrossTwoStations();
+    void rejectsInvalidArchiveWithoutExposingItForDecode();
+    void decompressesStandaloneArchiveFromToolbar();
+    void startsOnDecompressionAndKeepsTheLastVerifiedFile();
+    void cancelsDirectSaveAndRetriesWithoutOverwrite();
+    void dropsBinaryArchiveAndRejectsDamagedCopy();
+    void reopensEnglishArchiveAndInspectsTheStoredCodebook();
+    void sampleUsesTheRealCodec();
+    void collapsingLogMakesRoomForEveryView();
+    void remembersPreferencesWithoutChangingTheOpenSession();
+    void usesFoldersAndBuildsWithoutWriting();
+    void savesShortcutsAndRestoresOnlyPreferences();
+    void remembersPeerOnlyWhenEnabled();
+    void exchangesMessagesWithOptionalEncryption();
+    void cleanup() { QSettings().clear(); }
+};
+
+void StationTest::selectsAndCancelsSettingsChoices()
+{
+    MainWindow window;
+    window.resize(1040, 690);
+    window.show();
+    window.findChild<QPushButton*>("nav7")->click();
+    for (const QString theme : {"light", "dark"}) {
+        for (const auto* id : {"startupPage", "logLimit"}) {
+            auto* box = window.findChild<QComboBox*>(id);
+            QVERIFY(box);
+            const int initial = box->currentIndex();
+            box->showPopup();
+            auto* list = box->view();
+            QTRY_VERIFY(list->isVisible());
+            const auto popup = list->window()->grab().toImage();
+            for (int y : {3, popup.height() - 4}) {
+                QCOMPARE(popup.pixelColor(popup.width() / 2, y), list->palette().color(QPalette::Base));
+            }
+            const auto last = box->model()->index(box->count() - 1, 0);
+            QVERIFY(list->visualRect(last).height() >= 30);
+            QVERIFY(list->viewport()->rect().contains(list->visualRect(last)));
+            capturePopup(list->window(), theme + "-" + id);
+            QTest::keyClick(list, Qt::Key_End);
+            QTest::keyClick(list, Qt::Key_Escape);
+            QVERIFY(!list->isVisible());
+            QCOMPARE(box->currentIndex(), initial);
+            box->showPopup();
+            QTest::keyClick(list, Qt::Key_Home);
+            QTest::keyClick(list, Qt::Key_Return);
+            QTRY_COMPARE(box->currentIndex(), 0);
+            box->showPopup();
+            QVERIFY(QTest::qWaitForWindowExposed(list->window()));
+            const auto point = list->visualRect(last).center();
+            QTest::mouseMove(list->viewport(), point);
+            QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+            QTRY_COMPARE(box->currentIndex(), last.row());
+            box->setCurrentIndex(initial);
+        }
+        window.findChild<QPushButton*>("toggleTheme")->click();
+    }
+}
+
+void StationTest::stationMenuTracksPageAndShortcutChanges()
+{
+    MainWindow window;
+    window.show();
+    auto* menu = window.findChild<QPushButton*>("stationMenu")->menu();
+    auto* view = menu->findChild<QMenu*>("stationPages");
+    auto* shortcut = window.findChild<QKeySequenceEdit*>("buildTreeShortcut");
+    QVERIFY(view && shortcut);
+    shortcut->setKeySequence(QKeySequence("Ctrl+Shift+B"));
+    QCOMPARE(menu->findChild<QAction*>("buildTree")->shortcut(), shortcut->keySequence());
+    auto* current = view->actions().at(1);
+    QVERIFY(current->isChecked());
+    current->trigger();
+    QVERIFY(current->isChecked());
+    for (const QString theme : {"light", "dark"}) {
+        window.findChild<QPushButton*>("nav0")->click();
+        QTest::mouseClick(window.findChild<QPushButton*>("stationMenu"), Qt::LeftButton);
+        QTRY_VERIFY(menu->isVisible());
+        menu->setActiveAction(view->menuAction());
+        QTest::keyClick(menu, Qt::Key_Right);
+        QTRY_VERIFY(view->isVisible());
+        capturePopup(view, theme + "-pages");
+        auto* decoder = view->actions().at(2);
+        QTest::mouseClick(view, Qt::LeftButton, Qt::NoModifier, view->actionGeometry(decoder).center());
+        QTRY_VERIFY(!menu->isVisible());
+        QVERIFY(decoder->isChecked() && !current->isChecked());
+        QCOMPARE(window.findChild<QStackedWidget*>()->currentIndex(), 8);
+        window.findChild<QPushButton*>("toggleTheme")->click();
+    }
+}
+
+void StationTest::opensStationMenuAndFollowsWalkthrough()
+{
+    MainWindow window;
+    window.resize(1040, 690);
+    window.show();
+    auto* button = window.findChild<QPushButton*>("stationMenu");
+    auto* menu = button->menu();
+    auto* about = menu->findChild<QAction*>("aboutEntrelis");
+    auto* tour = menu->findChild<QAction*>("walkthrough");
+    auto* pages = window.findChild<QStackedWidget*>();
+    QVERIFY(about && tour && pages);
+    QVERIFY(menu->actions().contains(about) && menu->actions().contains(tour));
+    QVERIFY(!menu->findChild<QAction*>("sendArchive")->isEnabled());
+    const auto choose = [&](QAction* action, const QString& theme) {
+        QTest::mouseClick(button, Qt::LeftButton);
+        QTRY_VERIFY(menu->isVisible());
+        QVERIFY(menu->layoutDirection() == Qt::LeftToRight);
+        QVERIFY(menu->height() < window.height());
+        menu->setActiveAction(action);
+        capturePopup(menu, theme + "-menu");
+        QTest::mouseClick(menu, Qt::LeftButton, Qt::NoModifier, menu->actionGeometry(action).center());
+        QTRY_VERIFY(!menu->isVisible());
+    };
+    for (const QString theme : {"light", "dark"}) {
+        window.findChild<QPushButton*>("nav7")->click();
+        choose(about, theme);
+        QPointer<QDialog> info = window.findChild<QDialog*>("aboutDialog");
+        QVERIFY(info && info->isVisible());
+        QVERIFY(info->findChild<QLabel*>("aboutVersion")->text().contains('.'));
+        capturePopup(info, theme + "-about");
+        info->findChild<QPushButton*>("aboutWalkthrough")->click();
+        QTRY_VERIFY(info.isNull());
+        QPointer<QDialog> guide = window.findChild<QDialog*>("walkthroughDialog");
+        QVERIFY(guide && guide->isVisible());
+        auto* next = guide->findChild<QPushButton*>("guideNext");
+        auto* back = guide->findChild<QPushButton*>("guideBack");
+        auto* visit = guide->findChild<QPushButton*>("guideVisit");
+        QVERIFY(!back->isEnabled());
+        for (int i = 0; i < 5; ++i) {
+            capturePopup(guide, theme + "-step-" + QString::number(i));
+            QCOMPARE(pages->currentIndex(), 7);
+            if (i < 4) { next->click(); }
+        }
+        QCOMPARE(next->text(), "Finish");
+        back->click();
+        QVERIFY(visit->text().contains("Decompression"));
+        visit->click();
+        QTRY_VERIFY(guide.isNull());
+        QCOMPARE(pages->currentIndex(), 8);
+        QCOMPARE(window.findChild<QTableView*>("studioCodes")->model()->rowCount(), 6);
+        choose(tour, theme);
+        guide = window.findChild<QDialog*>("walkthroughDialog");
+        QVERIFY(guide && guide->isVisible());
+        QVERIFY(!guide->findChild<QPushButton*>("guideBack")->isEnabled());
+        if (theme == "light") {
+            QTest::keyClick(guide, Qt::Key_Escape);
+        } else {
+            QVERIFY(QTest::qWaitForWindowExposed(guide));
+            auto* topics = guide->findChild<QButtonGroup*>();
+            QTest::keyClick(guide, Qt::Key_Right);
+            QCOMPARE(topics->checkedId(), 1);
+            QTest::keyClick(guide, Qt::Key_Left);
+            QCOMPARE(topics->checkedId(), 0);
+            topics->button(4)->click();
+            QCOMPARE(topics->checkedId(), 4);
+            guide->findChild<QPushButton*>("guideNext")->click();
+        }
+        QTRY_VERIFY(guide.isNull());
+        QCOMPARE(pages->currentIndex(), 8);
+        window.findChild<QPushButton*>("toggleTheme")->click();
+    }
+}
+
+void StationTest::renderStudio()
+{
+    const auto folder = qEnvironmentVariable("ENTRELIS_SCREENSHOTS");
+    if (folder.isEmpty()) { return; }
+    MainWindow window;
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(1672, 940);
+    window.show();
+    auto* theme = window.findChild<QPushButton*>("toggleTheme");
+    QVERIFY(theme);
+    const auto capture = [&](const QString& file) {
+        QTest::qWait(120);
+        QVERIFY(window.grab().save(folder + "/" + file + ".png"));
+    };
+    capture("studio");
+    theme->click();
+    capture("night");
+    theme->click();
+    window.resize(1440, 874);
+    capture("desktop");
+    window.resize(1280, 720);
+    capture("laptop");
+    window.resize(1040, 690);
+    capture("small");
+    for (const auto* name : {"studioFrequencies", "studioCodes"}) {
+        auto* table = window.findChild<QTableView*>(name);
+        const auto last = table->model()->index(table->model()->rowCount() - 1, 0);
+        QVERIFY2(table->viewport()->rect().contains(table->visualRect(last)), name);
+    }
+    for (int i = 1; i < 8; ++i) {
+        window.findChild<QPushButton*>(QStringLiteral("nav%1").arg(i))->click();
+        capture(QString::number(i));
+    }
+    window.resize(1440, 874);
+    capture("settings");
+    theme->click();
+    capture("settings-dark");
+    theme->click();
+    window.resize(1040, 690);
+    window.findChild<QPushButton*>("nav0")->click();
+    window.findChild<QPushButton*>("resetStation")->click();
+    capture("empty");
+    window.resize(1440, 874);
+    window.findChild<QPushButton*>("toggleLog")->click();
+    capture("log");
+    window.findChild<QPushButton*>("toggleLog")->click();
+    window.findChild<QPushButton*>("nav8")->click();
+    capture("decompression");
+    dropArchive(window, QFINDTESTDATA("../../examples/output/station-letter.huf"));
+    QTRY_VERIFY(window.findChild<QPushButton*>("saveRestored")->isEnabled());
+    capture("restored");
+    theme->click();
+    capture("restored-dark");
+    window.resize(1040, 690);
+    capture("restored-small");
+
+    theme->click();
+    MainWindow peer;
+    peer.setAttribute(Qt::WA_DontShowOnScreen);
+    peer.show();
+    connectStations(window, peer);
+    window.findChild<QPushButton*>("nav4")->click();
+    const auto say = [](MainWindow& from, MainWindow& to, const QString& text) {
+        from.findChild<QLineEdit*>("messageInput")->setText(text);
+        from.findChild<QPushButton*>("sendMessage")->click();
+        QTRY_VERIFY(to.findChild<QTextEdit*>("conversation")->toPlainText().contains(text));
+        QTRY_VERIFY(from.findChild<QLineEdit*>("messageInput")->text().isEmpty());
+    };
+    for (auto* station : {&window, &peer}) { station->findChild<QLineEdit*>("sharedPassword")->setText("north bridge at noon"); }
+    say(window, peer, "The bridge is open and the train is on time.");
+    say(peer, window, "Understood. Two carts are on the way to the bridge.");
+    capture("network-small");
+    window.resize(1672, 940);
+    capture("network");
+    theme->click();
+    capture("network-dark");
+}
+
+void StationTest::lightPaletteReturnsAfterSwitchingThemes()
+{
+    MainWindow window;
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.show();
+    auto* tree = window.findChild<QGraphicsView*>("studioTree");
+    auto* codes = window.findChild<QTableView*>("studioCodes");
+    auto* toggle = window.findChild<QPushButton*>("toggleTheme");
+    QVERIFY(tree && codes && toggle);
+    const auto codeColor = [codes] {
+        return codes->model()->index(0, 2).data(Qt::ForegroundRole).value<QColor>();
+    };
+    for (int pass = 0; pass < 2; ++pass) {
+        QVERIFY(!window.property("stationDark").toBool());
+        QCOMPARE(codeColor(), QColor("#12664F"));
+        QSet<QRgb> fills;
+        QSet<QRgb> bits;
+        for (auto* item : tree->scene()->items()) {
+            if (auto* node = qgraphicsitem_cast<QGraphicsPathItem*>(item)) {
+                const auto brush = node->brush();
+                if (const auto* gradient = brush.gradient()) {
+                    for (const auto& stop : gradient->stops()) { fills.insert(stop.second.rgb()); }
+                }
+            } else if (auto* label = qgraphicsitem_cast<QGraphicsSimpleTextItem*>(item)) {
+                if (label->text() == "0" || label->text() == "1") { bits.insert(label->brush().color().rgb()); }
+            }
+        }
+        for (const auto* color : {"#C1DBE3", "#C7DFC5", "#034C3C"}) {
+            QVERIFY2(fills.contains(QColor(color).rgb()), color);
+        }
+        QCOMPARE(bits, QSet<QRgb>{QColor("#6F584B").rgb()});
+        if (pass == 0) {
+            toggle->click();
+            QVERIFY(window.property("stationDark").toBool());
+            QCOMPARE(codeColor(), QColor("#83f4c6"));
+            toggle->click();
+        }
+    }
+}
+
+void StationTest::studioRowsAlignAcrossThemesAndSizes()
+{
+    MainWindow window;
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.show();
+    auto* counts = window.findChild<QTableView*>("studioFrequencies");
+    auto* codes = window.findChild<QTableView*>("studioCodes");
+    auto* theme = window.findChild<QPushButton*>("toggleTheme");
+    QVERIFY(counts && codes && theme);
+    QCOMPARE(counts->model()->rowCount(), 6);
+    QCOMPARE(counts->model()->index(0, 2).data().toULongLong(), 250ull);
+    QCOMPARE(codes->model()->rowCount(), counts->model()->rowCount());
+    for (int pass = 0; pass < 2; ++pass) {
+        for (const auto size : {QSize(1440, 874), QSize(1280, 720), QSize(1040, 690)}) {
+            window.resize(size);
+            QCoreApplication::processEvents();
+            QCOMPARE(counts->viewport()->mapTo(&window, QPoint()).y(), codes->viewport()->mapTo(&window, QPoint()).y());
+            for (int row = 0; row < counts->model()->rowCount(); ++row) {
+                QCOMPARE(counts->model()->index(row, 1).data(), codes->model()->index(row, 1).data());
+                QCOMPARE(counts->rowHeight(row), codes->rowHeight(row));
+            }
+        }
+        theme->click();
+    }
+}
+
+void StationTest::collapsingLogMakesRoomForEveryView()
+{
+    MainWindow window;
+    window.show();
+    auto* pages = window.findChild<QStackedWidget*>();
+    auto* toggle = window.findChild<QPushButton*>("toggleLog");
+    auto* log = window.findChild<QPlainTextEdit*>("operationLog");
+    QVERIFY(pages && toggle && log);
+    QVERIFY(!log->isVisible());
+    toggle->click();
+    for (const auto size : {QSize(1250, 760), QSize(1040, 690)}) {
+        window.resize(size);
+        QTRY_COMPARE(window.size(), size);
+        for (int i = 0; i < pages->count(); ++i) {
+            auto* nav = window.findChild<QPushButton*>(QStringLiteral("nav%1").arg(i));
+            QVERIFY(nav);
+            nav->click();
+            QVERIFY(log->isVisible());
+            const auto expandedHeight = settledHeight(pages);
+            toggle->click();
+            QVERIFY(!log->isVisible());
+            QTRY_VERIFY(pages->height() > expandedHeight);
+            QVERIFY(window.centralWidget()->rect().contains(pages->mapTo(window.centralWidget(), pages->rect().bottomRight())));
+            toggle->click();
+            QTRY_VERIFY(log->isVisible());
+            QTRY_COMPARE(pages->height(), expandedHeight);
+        }
+    }
+}
+
+void StationTest::buildsBeforeWritingAndRoundTripsAcrossTwoStations()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto input = directory.filePath("input.txt");
+    const auto archive = directory.filePath("encoded.huf");
+    const auto recovered = directory.filePath("recovered.txt");
+    const QByteArray original("aaa\0\xff", 5);
+    writeFile(input, original);
+
+    MainWindow sender;
+    MainWindow receiver;
+    sender.show();
+    receiver.show();
+    auto* pages = sender.findChild<QStackedWidget*>();
+    QVERIFY(pages);
+    QCOMPARE(pages->count(), 9);
+    for (int i = 0; i < pages->count(); ++i) {
+        auto* nav = sender.findChild<QPushButton*>(QStringLiteral("nav%1").arg(i));
+        QVERIFY(nav);
+        nav->click();
+        QCOMPARE(pages->currentIndex(), i);
+        QVERIFY(nav->isChecked());
+    }
+    selectFile(sender.findChild<QPushButton*>("openSource"), input);
+    auto* build = sender.findChild<QPushButton*>("buildTree");
+    auto* encode = sender.findChild<QPushButton*>("encodeArchive");
+    QVERIFY(build && encode);
+    QTRY_VERIFY(build->isEnabled());
+    QVERIFY(!encode->isEnabled());
+    build->click();
+    QTRY_VERIFY(encode->isEnabled());
+    QVERIFY(!QFile::exists(archive));
+    auto* table = sender.findChild<QTableView*>("compressionCodeTable");
+    auto* tree = sender.findChild<QGraphicsView*>();
+    QVERIFY(table && tree);
+    QCOMPARE(table->model()->rowCount(), 3);
+    QCOMPARE(table->model()->index(0, 2).data().toString(), QStringLiteral("0"));
+    QCOMPARE(table->model()->index(0, 4).data().toULongLong(), 3ull);
+    QVERIFY(!tree->scene()->items().isEmpty());
+    selectFile(encode, archive);
+    QTRY_VERIFY(QFile::exists(archive));
+    auto* send = sender.findChild<QPushButton*>("sendArchive");
+    auto* listen = receiver.findChild<QPushButton*>("listenForArchive");
+    auto* senderPort = sender.findChild<QSpinBox*>("peerPort");
+    auto* receiverPort = receiver.findChild<QSpinBox*>("listenPort");
+    auto* bound = receiver.findChild<QLabel*>("boundPort");
+    auto* decode = receiver.findChild<QPushButton*>("decodeReceived");
+    auto* outcome = sender.findChild<QLabel*>("transferOutcome");
+    QVERIFY(send && listen && senderPort && receiverPort && bound && decode && outcome);
+    QTRY_VERIFY(send->isEnabled());
+    auto* payload = sender.findChild<QPlainTextEdit*>("compressionPayloadPreview");
+    QVERIFY(payload);
+    QCOMPARE(payload->toPlainText(), QStringLiteral("0001011"));
+    receiverPort->setValue(0);
+    listen->click();
+    QVERIFY(bound->text().toUShort() != 0);
+    senderPort->setValue(bound->text().toUShort());
+    send->click();
+    QTRY_VERIFY(decode->isEnabled());
+    QTRY_VERIFY(outcome->text().contains("verified", Qt::CaseInsensitive));
+    auto* sends = sender.findChild<QLabel*>("verifiedSends");
+    auto* receipts = receiver.findChild<QLabel*>("verifiedReceipts");
+    QVERIFY(sends && receipts);
+    QCOMPARE(sends->text(), QStringLiteral("1"));
+    QCOMPARE(receipts->text(), QStringLiteral("1"));
+    const auto savedArchive = directory.filePath("received.huf");
+    selectFile(receiver.findChild<QPushButton*>("saveReceived"), savedArchive);
+    QTRY_VERIFY(decode->isEnabled());
+    QFile transmitted(archive);
+    QFile saved(savedArchive);
+    QVERIFY(transmitted.open(QIODevice::ReadOnly));
+    QVERIFY(saved.open(QIODevice::ReadOnly));
+    QCOMPARE(saved.readAll(), transmitted.readAll());
+    transmitted.close();
+    receiver.findChild<QPushButton*>("inspectReceived")->click();
+    QCOMPARE(receiver.findChild<QPlainTextEdit*>("studioBits")->toPlainText(), QStringLiteral("0001011"));
+    selectFile(decode, recovered);
+    QTRY_VERIFY(QFile::exists(recovered));
+    QFile result(recovered);
+    QVERIFY(result.open(QIODevice::ReadOnly));
+    QCOMPARE(result.readAll(), original);
+
+    const auto local = directory.filePath("local.txt");
+    selectFile(sender.findChild<QPushButton*>("decodeArchive"), local);
+    QTRY_VERIFY(QFile::exists(local));
+    QFile localResult(local);
+    QVERIFY(localResult.open(QIODevice::ReadOnly));
+    QCOMPARE(localResult.readAll(), original);
+
+    writeFile(archive, QByteArray(290, 'x'));
+    QTRY_VERIFY(send->isEnabled());
+    send->click();
+    QTRY_VERIFY(outcome->text().contains("rejected", Qt::CaseInsensitive));
+    QCOMPARE(sends->text(), QStringLiteral("1"));
+    QCOMPARE(receipts->text(), QStringLiteral("1"));
+    sender.findChild<QPushButton*>("resetStation")->click();
+    QCOMPARE(sends->text(), QStringLiteral("0"));
+}
+
+void StationTest::reopensEnglishArchiveAndInspectsTheStoredCodebook()
+{
+    QTemporaryDir folder;
+    const auto path = folder.filePath("book.huf");
+    const auto recovered = folder.filePath("read.txt");
+    MainWindow station;
+    station.show();
+    const auto sample = station.findChild<QPlainTextEdit*>("sourcePreview")->toPlainText().toUtf8();
+    const auto expected = station.findChild<QPlainTextEdit*>("studioBits")->toPlainText();
+    QVERIFY(!expected.isEmpty());
+    auto* codes = station.findChild<QTableView*>("studioCodes");
+    QCOMPARE(codes->model()->rowCount(), 6);
+    auto* tree = station.findChild<QGraphicsView*>("studioTree");
+    QVERIFY(tree);
+    const auto row = codes->model()->index(2, 1);
+    codes->scrollTo(row);
+    QTRY_VERIFY(codes->viewport()->rect().contains(codes->visualRect(row).center()));
+    QTest::mouseClick(codes->viewport(), Qt::LeftButton, {},
+        codes->visualRect(row).center());
+    QCOMPARE(tree->scene()->selectedItems().size(), 1);
+    const auto selected = tree->scene()->selectedItems().front()->data(1);
+    auto* filter = station.findChild<QLineEdit*>("codeFilter");
+    QVERIFY(filter);
+    filter->setText("0x41");
+    for (int i = 0; i < 2; ++i) {
+        station.findChild<QPushButton*>("toggleTheme")->click();
+        QCOMPARE(filter->text(), QStringLiteral("0x41"));
+        QCOMPARE(tree->scene()->selectedItems().size(), 1);
+        QCOMPARE(tree->scene()->selectedItems().front()->data(1), selected);
+    }
+    selectFile(station.findChild<QPushButton*>("encodeArchive"), path);
+    auto* decode = station.findChild<QPushButton*>("decodeArchive");
+    QTRY_VERIFY(decode->isEnabled());
+    station.findChild<QPushButton*>("resetStation")->click();
+    QCOMPARE(codes->model()->rowCount(), 0);
+    selectFile(station.findChild<QPushButton*>("openArchive"), path);
+    QTRY_VERIFY(decode->isEnabled());
+    QCOMPARE(codes->model()->rowCount(), 6);
+    QCOMPARE(station.findChild<QPlainTextEdit*>("studioBits")->toPlainText(), expected);
+    QVERIFY(station.findChild<QPlainTextEdit*>("studioHex")->toPlainText().contains("45 4E 54 52"));
+    selectFile(decode, recovered);
+    QTRY_VERIFY(decode->isEnabled());
+    QFile output(recovered);
+    QVERIFY(output.open(QIODevice::ReadOnly));
+    QCOMPARE(output.readAll(), sample);
+}
+
+void StationTest::rejectsInvalidArchiveWithoutExposingItForDecode()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto archive = directory.filePath("invalid.huf");
+    writeFile(archive, QByteArray(290, 'x'));
+    MainWindow window;
+    window.show();
+    auto* open = window.findChild<QPushButton*>("openArchive");
+    auto* decode = window.findChild<QPushButton*>("decodeArchive");
+    auto* status = window.findChild<QLabel*>("stationStatus");
+    QVERIFY(open && decode && status);
+    selectFile(open, archive);
+    QTRY_VERIFY(status->text().contains("failed", Qt::CaseInsensitive));
+    QVERIFY(decode->isEnabled());
+    QVERIFY(!window.findChild<QPushButton*>("saveRestored")->isEnabled());
+    QVERIFY(window.findChild<QPlainTextEdit*>("restoredFilePreview")->toPlainText().isEmpty());
+}
+
+void StationTest::decompressesStandaloneArchiveFromToolbar()
+{
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    const auto archive = folder.filePath("letter.huf");
+    const auto restored = folder.filePath("letter-restored.txt");
+    QVERIFY(QFile::copy(QFINDTESTDATA("../../examples/output/station-letter.huf"), archive));
+    MainWindow window;
+    window.show();
+    auto* direct = window.findChild<QPushButton*>("decodeArchive");
+    QVERIFY(direct && direct->isEnabled() && direct->isVisible());
+    QTimer save;
+    connect(&save, &QTimer::timeout, &window, [&] {
+        auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        if (!dialog || dialog->acceptMode() != QFileDialog::AcceptSave) { return; }
+        save.stop();
+        dialog->selectFile(restored);
+        QMetaObject::invokeMethod(dialog, "accept");
+    });
+    save.start(20);
+    selectFile(direct, archive);
+    QTRY_VERIFY(QFile::exists(restored));
+    QTRY_VERIFY(window.findChild<QPushButton*>("saveRestored")->isEnabled());
+    QCOMPARE(window.findChild<QStackedWidget*>()->currentIndex(), 8);
+    QFile original(QFINDTESTDATA("../../examples/input/station-letter.txt"));
+    QFile output(restored);
+    QVERIFY(original.open(QIODevice::ReadOnly) && output.open(QIODevice::ReadOnly));
+    const auto data = output.readAll();
+    QCOMPARE(data, original.readAll());
+    QCOMPARE(window.findChild<QPlainTextEdit*>("restoredFilePreview")->toPlainText().toUtf8(), data);
+    QVERIFY(window.findChild<QLabel*>("restoredFileLocation")->text().contains("letter-restored.txt"));
+    window.findChild<QPushButton*>("inspectDecompressed")->click();
+    QCOMPARE(window.findChild<QStackedWidget*>()->currentIndex(), 3);
+}
+
+void StationTest::startsOnDecompressionAndKeepsTheLastVerifiedFile()
+{
+    {
+        MainWindow setup;
+        auto* start = setup.findChild<QComboBox*>("startupPage");
+        start->setCurrentIndex(start->findData(8));
+    }
+    MainWindow window;
+    window.show();
+    QCOMPARE(window.findChild<QStackedWidget*>()->currentIndex(), 8);
+    auto* choose = window.findChild<QPushButton*>("chooseArchive");
+    auto* save = window.findChild<QPushButton*>("saveRestored");
+    auto* preview = window.findChild<QPlainTextEdit*>("restoredFilePreview");
+    QVERIFY(choose->isVisible() && !save->isEnabled());
+    QVERIFY(!window.findChild<QLabel*>("stationStatus")->isVisible());
+    selectFile(choose, QFINDTESTDATA("../../examples/output/station-letter.huf"));
+    QTRY_VERIFY(save->isEnabled());
+    const auto text = preview->toPlainText();
+    QVERIFY(!text.isEmpty());
+    window.findChild<QPushButton*>("restoreHex")->click();
+    QVERIFY(preview->toPlainText().startsWith("00000000"));
+    QTemporaryDir folder;
+    const auto invalid = folder.filePath("truncated.huf");
+    writeFile(invalid, "ENTR");
+    selectFile(window.findChild<QPushButton*>("replaceArchive"), invalid);
+    QTRY_VERIFY(save->isEnabled());
+    QVERIFY(window.findChild<QLabel*>("decodeMessage")->text().contains("previous archive"));
+    const auto output = folder.filePath("verified.txt");
+    selectFile(save, output);
+    QTRY_VERIFY(save->isEnabled());
+    QFile saved(output);
+    QVERIFY(saved.open(QIODevice::ReadOnly));
+    QCOMPARE(saved.readAll(), text.toUtf8());
+}
+
+void StationTest::cancelsDirectSaveAndRetriesWithoutOverwrite()
+{
+    QTemporaryDir folder;
+    const auto archive = folder.filePath("empty.huf");
+    const auto source = folder.filePath("empty.txt");
+    const auto occupied = folder.filePath("occupied.txt");
+    const auto destination = folder.filePath("restored.txt");
+    writeFile(source, {});
+    writeFile(occupied, "preserve");
+    entrelis::application::encodeFile(source, archive);
+    MainWindow window;
+    window.show();
+    window.findChild<QPushButton*>("resetStation")->click();
+    auto* restore = window.findChild<QPushButton*>("saveRestored");
+    auto* shortcut = window.findChild<QAction*>("decodeArchive");
+    QCOMPARE(shortcut->shortcut(), QKeySequence("Ctrl+D"));
+    QVERIFY(shortcut->isEnabled() && !restore->isEnabled());
+    QTimer cancel;
+    connect(&cancel, &QTimer::timeout, &window, [&] {
+        auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        if (dialog && dialog->acceptMode() == QFileDialog::AcceptSave) {
+            cancel.stop();
+            dialog->reject();
+        }
+    });
+    cancel.start(20);
+    QTimer::singleShot(0, &window, [&] {
+        auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        dialog->selectFile(archive);
+        QMetaObject::invokeMethod(dialog, "accept");
+    });
+    shortcut->trigger();
+    QTRY_VERIFY(!cancel.isActive());
+    QVERIFY(restore->isEnabled());
+    QVERIFY(!QFile::exists(destination));
+    selectFile(restore, occupied);
+    QTRY_VERIFY(restore->isEnabled());
+    QVERIFY(window.findChild<QLabel*>("decodeMessage")->text().contains("Could not save"));
+    QFile unchanged(occupied);
+    QVERIFY(unchanged.open(QIODevice::ReadOnly));
+    QCOMPARE(unchanged.readAll(), QByteArray("preserve"));
+    selectFile(restore, destination);
+    QTRY_VERIFY(QFile::exists(destination));
+    QCOMPARE(QFileInfo(destination).size(), 0);
+}
+
+void StationTest::dropsBinaryArchiveAndRejectsDamagedCopy()
+{
+    QTemporaryDir folder;
+    const auto archive = folder.filePath("data.huf");
+    const auto source = folder.filePath("data.bin");
+    const auto recovered = folder.filePath("restored.bin");
+    QByteArray data;
+    for (int i = 0; i < 256; ++i) { data.append(char(i)); }
+    writeFile(source, data);
+    entrelis::application::encodeFile(source, archive);
+    MainWindow window;
+    window.show();
+    window.findChild<QPushButton*>("nav8")->click();
+    auto* save = window.findChild<QPushButton*>("saveRestored");
+    dropArchive(window, archive);
+    QTRY_VERIFY(save->isEnabled());
+    QVERIFY(window.findChild<QPushButton*>("restoreHex")->isChecked());
+    QVERIFY(window.findChild<QPlainTextEdit*>("restoredFilePreview")->toPlainText().contains("00 01 02 03"));
+    QVERIFY(window.findChild<QLabel*>("restoredFileLocation")->text().contains("data.bin"));
+    selectFile(save, recovered);
+    QTRY_VERIFY(save->isEnabled());
+    QFile check(recovered);
+    QVERIFY(check.open(QIODevice::ReadOnly));
+    QCOMPARE(check.readAll(), data);
+
+    QFile encoded(archive);
+    QVERIFY(encoded.open(QIODevice::ReadOnly));
+    auto damaged = encoded.readAll();
+    damaged[24] = char(damaged[24] ^ 1);
+    const auto corrupt = folder.filePath("damaged.huf");
+    writeFile(corrupt, damaged);
+    window.findChild<QPushButton*>("resetStation")->click();
+    selectFile(window.findChild<QPushButton*>("decodeArchive"), corrupt);
+    QTRY_VERIFY(window.findChild<QLabel*>("decodeMessage")->text().contains("CRC32 mismatch"));
+    QVERIFY(!save->isEnabled());
+    QVERIFY(window.findChild<QPlainTextEdit*>("restoredFilePreview")->toPlainText().isEmpty());
+}
+
+void StationTest::sampleUsesTheRealCodec()
+{
+    MainWindow window;
+    window.show();
+    auto* sample = window.findChild<QPushButton*>("loadSample");
+    auto* source = window.findChild<QPlainTextEdit*>("sourcePreview");
+    auto* build = window.findChild<QPushButton*>("buildTree");
+    auto* encode = window.findChild<QPushButton*>("encodeArchive");
+    QVERIFY(sample && source && build && encode);
+    sample->click();
+    QTRY_VERIFY(build->isEnabled());
+    QVERIFY(!source->toPlainText().isEmpty());
+    build->click();
+    QTRY_VERIFY(encode->isEnabled());
+}
+
+void StationTest::remembersPreferencesWithoutChangingTheOpenSession()
+{
+    {
+        MainWindow window;
+        window.show();
+        auto* sample = window.findChild<QCheckBox*>("startupSample");
+        auto* log = window.findChild<QCheckBox*>("startupLog");
+        auto* dark = window.findChild<QPushButton*>("themeDark");
+        auto* change = window.findChild<QLabel*>("archiveChange");
+        QVERIFY(sample && log && dark && change);
+        // 600 source bytes become a 175-byte payload and a 52-byte header.
+        QVERIFY(change->text().contains("62.17%"));
+        sample->setChecked(false);
+        log->setChecked(true);
+        dark->click();
+        QVERIFY(window.property("stationDark").toBool());
+        QVERIFY(!window.findChild<QPlainTextEdit*>("operationLog")->isVisible());
+        QCOMPARE(window.findChild<QTableView*>("studioCodes")->model()->rowCount(), 6);
+    }
+    MainWindow reopened;
+    reopened.show();
+    QVERIFY(reopened.property("stationDark").toBool());
+    QVERIFY(reopened.findChild<QPlainTextEdit*>("operationLog")->isVisible());
+    QCOMPARE(reopened.findChild<QTableView*>("studioCodes")->model()->rowCount(), 0);
+    QVERIFY(!reopened.findChild<QPushButton*>("encodeArchive")->isEnabled());
+}
+
+void StationTest::usesFoldersAndBuildsWithoutWriting()
+{
+    QTemporaryDir input;
+    QTemporaryDir output;
+    QVERIFY(input.isValid() && output.isValid());
+    const auto file = input.filePath("letter.txt");
+    writeFile(file, "aabbac");
+    {
+        MainWindow window;
+        window.findChild<QLineEdit*>("inputFolder")->setText(input.path());
+        window.findChild<QLineEdit*>("outputFolder")->setText(output.path());
+        window.findChild<QCheckBox*>("autoBuild")->setChecked(true);
+        window.findChild<QCheckBox*>("verboseLog")->setChecked(true);
+        QVERIFY(window.findChild<QCheckBox*>("inspectorVerbose")->isChecked());
+        auto* start = window.findChild<QComboBox*>("startupPage");
+        start->setCurrentIndex(start->findData(6));
+    }
+    MainWindow reopened;
+    reopened.show();
+    QCOMPARE(reopened.findChild<QStackedWidget*>()->currentIndex(), 6);
+    const auto checkDialog = [&](const char* button, const QString& folder, const QString& filename) {
+        QString openedIn;
+        QString suggested;
+        QTimer::singleShot(0, &reopened, [&] {
+            auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            openedIn = dialog->directory().absolutePath();
+            suggested = QFileInfo(dialog->selectedFiles().value(0)).fileName();
+            dialog->reject();
+        });
+        reopened.findChild<QPushButton*>(button)->click();
+        QCOMPARE(QDir(openedIn), QDir(folder));
+        if (!filename.isEmpty()) { QCOMPARE(suggested, filename); }
+    };
+    checkDialog("openSource", input.path(), {});
+    selectFile(reopened.findChild<QPushButton*>("openSource"), file);
+    auto* encode = reopened.findChild<QPushButton*>("encodeArchive");
+    QTRY_VERIFY(encode->isEnabled());
+    QCOMPARE(reopened.findChild<QTableView*>("studioCodes")->model()->rowCount(), 3);
+    checkDialog("encodeArchive", output.path(), "letter.huf");
+    checkDialog("exportCodeTable", output.path(), "codes.tbl");
+    QVERIFY(QDir(output.path()).entryList(QDir::Files).isEmpty());
+    selectFile(encode, output.filePath("letter.huf"));
+    QTRY_VERIFY(reopened.findChild<QPushButton*>("decodeArchive")->isEnabled());
+    QVERIFY(reopened.findChild<QPlainTextEdit*>("operationLog")->toPlainText().contains("CRC32"));
+    checkDialog("decodeArchive", output.path(), "letter.txt");
+    writeFile(output.filePath("letter.txt"), "keep");
+    checkDialog("decodeArchive", output.path(), "letter-decoded.txt");
+    reopened.findChild<QPushButton*>("outputFolderClear")->click();
+    checkDialog("encodeArchive", input.path(), "letter.huf");
+}
+
+void StationTest::savesShortcutsAndRestoresOnlyPreferences()
+{
+    const auto custom = QKeySequence("Ctrl+Shift+B");
+    {
+        MainWindow window;
+        auto* editor = window.findChild<QKeySequenceEdit*>("buildTreeShortcut");
+        QVERIFY(editor);
+        editor->setKeySequence(QKeySequence("Ctrl+E"));
+        QCOMPARE(editor->keySequence(), QKeySequence("Ctrl+B"));
+        editor->setKeySequence(QKeySequence("A"));
+        QCOMPARE(editor->keySequence(), QKeySequence("Ctrl+B"));
+        editor->setKeySequence(custom);
+        QCOMPARE(window.findChild<QAction*>("buildTree")->shortcut(), custom);
+        window.findChild<QLineEdit*>("stationName")->setText("Desk 7");
+        auto* limit = window.findChild<QComboBox*>("logLimit");
+        limit->setCurrentIndex(limit->findData(25));
+    }
+    MainWindow station;
+    station.show();
+    auto* action = station.findChild<QAction*>("buildTree");
+    QCOMPARE(action->shortcut(), custom);
+    QVERIFY(station.windowTitle().contains("Desk 7"));
+    QCOMPARE(station.findChild<QComboBox*>("logLimit")->currentData().toInt(), 25);
+    auto* listen = station.findChild<QPushButton*>("listenForArchive");
+    station.findChild<QSpinBox*>("listenPort")->setValue(0);
+    listen->click();
+    const auto port = station.findChild<QLabel*>("boundPort")->text();
+    QVERIFY(port.toInt() > 0);
+    const auto reset = [&](QMessageBox::StandardButton answer) {
+        QTimer::singleShot(0, &station, [answer] {
+            auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            QVERIFY(prompt);
+            prompt->button(answer)->click();
+        });
+        station.findChild<QPushButton*>("restorePreferences")->click();
+    };
+    reset(QMessageBox::Cancel);
+    QCOMPARE(action->shortcut(), custom);
+    reset(QMessageBox::Yes);
+    QCOMPARE(action->shortcut(), QKeySequence("Ctrl+B"));
+    QCOMPARE(station.findChild<QComboBox*>("logLimit")->currentData().toInt(), 120);
+    QVERIFY(!station.windowTitle().contains("Desk 7"));
+    QCOMPARE(station.findChild<QLabel*>("boundPort")->text(), port);
+    QCOMPARE(station.findChild<QTableView*>("studioCodes")->model()->rowCount(), 6);
+    MainWindow fresh;
+    QCOMPARE(fresh.findChild<QAction*>("buildTree")->shortcut(), QKeySequence("Ctrl+B"));
+}
+
+void StationTest::remembersPeerOnlyWhenEnabled()
+{
+    MainWindow first;
+    first.findChild<QLineEdit*>("peerAddress")->setText("localhost");
+    first.findChild<QSpinBox*>("peerPort")->setValue(5501);
+    {
+        MainWindow other;
+        QCOMPARE(other.findChild<QSpinBox*>("peerPort")->value(), 5000);
+    }
+    first.findChild<QCheckBox*>("rememberPeer")->setChecked(true);
+    MainWindow next;
+    QCOMPARE(next.findChild<QLineEdit*>("peerAddress")->text(), QStringLiteral("localhost"));
+    QCOMPARE(next.findChild<QSpinBox*>("peerPort")->value(), 5501);
+    QCOMPARE(next.findChild<QLabel*>("boundPort")->text().toInt(), 0);
+    next.findChild<QCheckBox*>("rememberPeer")->setChecked(false);
+    MainWindow last;
+    QCOMPARE(last.findChild<QSpinBox*>("peerPort")->value(), 5000);
+    QCOMPARE(last.findChild<QLineEdit*>("peerAddress")->text(), QStringLiteral("127.0.0.1"));
+}
+
+void StationTest::exchangesMessagesWithOptionalEncryption()
+{
+    MainWindow north;
+    MainWindow south;
+    for (auto* window : {&north, &south}) {
+        window->show();
+        window->findChild<QPushButton*>("nav4")->click();
+    }
+    connectStations(north, south);
+    auto* input = north.findChild<QLineEdit*>("messageInput");
+    auto* send = north.findChild<QPushButton*>("sendMessage");
+    auto* reply = south.findChild<QLineEdit*>("messageInput");
+    auto* outcome = north.findChild<QLabel*>("transferOutcome");
+    QVERIFY(input && send && reply && outcome);
+    const auto conversation = [](MainWindow& window) {
+        return window.findChild<QTextEdit*>("conversation")->toPlainText();
+    };
+    QVERIFY(!send->isEnabled());
+    input->setText("   ");
+    QVERIFY(!send->isEnabled());
+
+    // Both stations send at the same time.
+    const auto question = QStringLiteral("Is the bridge open? \u09b8\u09c7\u09a4\u09c1");
+    const auto answer = QStringLiteral("aaaaaaaa");
+    input->setText(question);
+    reply->setText(answer);
+    QVERIFY(send->isEnabled());
+    QTest::keyClick(input, Qt::Key_Return);
+    south.findChild<QPushButton*>("sendMessage")->click();
+    for (auto* window : {&north, &south}) {
+        QTRY_VERIFY(conversation(*window).contains(question) && conversation(*window).contains(answer));
+        QVERIFY(conversation(*window).contains("8 B  \u2192  8 bits (1 B)"));
+        QTRY_VERIFY(window->findChild<QLineEdit*>("messageInput")->text().isEmpty());
+        QCOMPARE(window->findChild<QLabel*>("verifiedSends")->text(), QStringLiteral("1"));
+        QCOMPARE(window->findChild<QLabel*>("verifiedReceipts")->text(), QStringLiteral("1"));
+        // Messages leave received archives and the open session alone.
+        QVERIFY(!window->findChild<QPushButton*>("decodeReceived")->isEnabled());
+        QCOMPARE(window->findChild<QTableView*>("studioCodes")->model()->rowCount(), 6);
+    }
+
+    auto* secret = north.findChild<QLineEdit*>("sharedPassword");
+    auto* otherSecret = south.findChild<QLineEdit*>("sharedPassword");
+    if (!secret->isEnabled()) { return; }
+    auto* security = north.findChild<QLabel*>("securityState");
+    QVERIFY(security->text().contains("Not encrypted"));
+    secret->setText("a long shared password");
+    otherSecret->setText("a different password");
+    QCOMPARE(security->text(), QStringLiteral("AES-256 encrypted"));
+    input->setText("Send the second cart.");
+    send->click();
+    QTRY_VERIFY(outcome->text().contains("same password"));
+    QCOMPARE(input->text(), QStringLiteral("Send the second cart."));
+    QVERIFY(!conversation(south).contains("second cart"));
+    otherSecret->setText(secret->text());
+    QTRY_VERIFY(send->isEnabled());
+    send->click();
+    QTRY_VERIFY(conversation(south).contains("Send the second cart."));
+    QTRY_VERIFY(input->text().isEmpty());
+
+    north.findChild<QPushButton*>("resetStation")->click();
+    QVERIFY(conversation(north).isEmpty());
+}
+
+QTEST_MAIN(StationTest)
+#include "StationTest.moc"

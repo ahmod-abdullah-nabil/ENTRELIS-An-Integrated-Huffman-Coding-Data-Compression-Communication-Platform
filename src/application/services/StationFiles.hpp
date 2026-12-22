@@ -1,0 +1,53 @@
+#pragma once
+
+#include "format/CompressionReport.hpp"
+
+#include <QByteArray>
+#include <QString>
+#include <memory>
+#include <optional>
+
+class QTemporaryDir;
+
+namespace entrelis::application {
+
+struct SampleSource
+{
+    std::shared_ptr<QTemporaryDir> storage;
+    QString path;
+    QByteArray preview;
+};
+
+struct VerifiedArchive
+{
+    std::shared_ptr<QTemporaryDir> storage;
+    QString archivePath;
+    QString recoveredPath;
+    QByteArray preview;
+    QByteArray payloadPreview;
+    quint64 originalSize{};
+    quint64 payloadBits{};
+    quint32 crc{};
+    format::CompressionSnapshot report;
+    // Set when the archive is a typed message rather than a file.
+    std::optional<QString> message;
+};
+
+std::filesystem::path filePath(const QString& path);
+QByteArray sampleText();
+format::CompressionSnapshot sampleReport();
+// The report holds the whole payload, so archivePreview() returns the complete archive to send.
+format::CompressionSnapshot encodeMessage(const QString& text);
+SampleSource createSample();
+format::CompressionSnapshot encodeFile(const QString& source, const QString& destination);
+format::CompressionSnapshot analyzeFile(const QString& source);
+QByteArray archivePreview(const format::CompressionReport& report);
+QByteArray readPrefix(const QString& path, qint64 limit);
+QByteArray readArchiveForTransfer(const QString& path, qint64 limit);
+VerifiedArchive verifyArchive(const QString& path);
+VerifiedArchive verifyReceived(const QByteArray& bytes);
+void saveReceivedArchive(const VerifiedArchive& archive, const QString& destination);
+void saveRecovered(const VerifiedArchive& archive, const QString& destination);
+void exportCodes(const format::CompressionReport& report, const QString& destination);
+
+} // namespace entrelis::application

@@ -17,3 +17,13 @@ add_test(NAME entrelis.english
         -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/integration/EnglishRoundTrip.cmake
 )
+
+if(ENTRELIS_BUILD_GUI)
+    find_package(Qt6 6.12.1 REQUIRED COMPONENTS Test)
+    qt_add_executable(entrelis_shell_tests gui/StationTest.cpp)
+    target_link_libraries(entrelis_shell_tests PRIVATE entrelis_ui Qt6::Test)
+    add_test(NAME entrelis.shell COMMAND entrelis_shell_tests)
+    qt_add_executable(entrelis_link_tests networking/DuplexTest.cpp)
+    target_link_libraries(entrelis_link_tests PRIVATE entrelis_transfer entrelis_station Qt6::Test)
+    add_test(NAME entrelis.duplex COMMAND entrelis_link_tests)
+endif()

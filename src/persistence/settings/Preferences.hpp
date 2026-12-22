@@ -1,0 +1,53 @@
+#pragma once
+
+#include <QSettings>
+
+namespace entrelis::preferences {
+
+// Write only the setting the user changed. Two open stations share the store.
+template<class T>
+struct Option {
+    const char* key;
+    T fallback;
+
+    T operator()() const
+    {
+        return QSettings().value(key, QVariant::fromValue(fallback)).template value<T>();
+    }
+
+    void set(const T& value) const
+    {
+        if (value == fallback) { QSettings().remove(key); }
+        else { QSettings().setValue(key, QVariant::fromValue(value)); }
+    }
+};
+
+inline const Option<bool> darkTheme{"appearance/dark", false};
+inline const Option<bool> sampleOnStartup{"startup/sample", true};
+inline const Option<bool> logOnStartup{"startup/log", false};
+inline const Option<int> startPage{"startup/page", 0};
+inline const Option<bool> verboseLog{"log/verbose", false};
+inline const Option<int> logLimit{"log/visible", 120};
+inline const Option<bool> autoBuild{"files/autoBuild", false};
+inline const Option<QString> inputFolder{"files/input", {}};
+inline const Option<QString> outputFolder{"files/output", {}};
+inline const Option<QString> stationName{"network/label", {}};
+inline const Option<bool> rememberPeer{"network/rememberPeer", false};
+inline const Option<QString> peerAddress{"network/peer", QStringLiteral("127.0.0.1")};
+inline const Option<int> peerPort{"network/port", 5000};
+inline const Option<QVariantMap> shortcuts{"keyboard/shortcuts", {}};
+
+inline void rememberEndpoint(const QString& host, int port)
+{
+    if (!rememberPeer()) { return; }
+    peerAddress.set(host.trimmed().isEmpty() ? peerAddress.fallback : host.trimmed());
+    peerPort.set(port);
+}
+
+inline void forgetEndpoint()
+{
+    peerAddress.set(peerAddress.fallback);
+    peerPort.set(peerPort.fallback);
+}
+
+} // namespace entrelis::preferences

@@ -1,0 +1,52 @@
+ENTRELIS  |  Huffman Codec Station
+
+Open bin\entrelis.exe on Windows x64. Keep bin and plugins together.
+If the Microsoft Visual C++ runtime is missing, the x64 redistributable
+is included in bin.
+
+Restore an existing archive
+---------------------------
+1. Drop examples\station-letter.huf into the window or select
+   Decompression > Choose archive. The archive contains the code table.
+2. Check the verification result and preview the restored bytes.
+3. Select Save restored file. The original filename is suggested. If that
+   file already exists, a name ending in -decoded is suggested instead.
+
+Ctrl+D restores the selected archive or prompts for one if none is open.
+Ctrl+Shift+O opens a different archive for preview. Canceling the save
+keeps the verified preview available. To start here every time, select
+Decompression under Settings > Start page.
+
+Encode and recover a file
+-------------------------
+1. Select Open File and choose examples\station-letter.txt.
+2. Select Build Tree. Click a character to follow its path in the tree.
+3. Select Encode and save a new .huf archive in a writable folder.
+4. Select Decompress and choose a new name for the recovered file.
+
+Overview compares the input, packed payload and complete archive.
+In Settings, choose a theme and startup preferences. Activity Log
+shows the latest file and network operations.
+The code table, CRC32 and original filename are stored in each archive.
+For this example, 1,372 bytes become 734 payload bytes plus a 96-byte
+header. Check Analytics for the total size including overhead.
+The examples folder also has a short telegram and a complete book.
+
+Send in both directions on one computer
+---------------------------------------
+1. Open the program twice. In Network Center, start a listener in each
+   window. Keep 127.0.0.1 and use different ports, such as 5000 and 5001.
+2. Enter the other window's port under Peer port in each window.
+3. Type a message in either window and press Enter. The other window shows
+   the decoded text.
+4. To send a file, encode it or open an existing archive, then choose
+   Send File.
+5. On receipt, use Inspect, Save .huf or Save decoded payload. The next
+   received archive replaces the previous one.
+
+To encrypt transfers, enter the same long password in both windows.
+Without a password, use trusted networks only.
+Both stations need this version. Older ones cannot read new archives.
+The network limit is 16 MiB per archive. Desktop recovery is limited to
+256 MiB per file. Save to a filesystem with hard links, such as NTFS.
+Existing output files are preserved.
