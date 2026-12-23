@@ -1,5 +1,6 @@
 add_library(entrelis_format STATIC
     ArchiveName.cpp
+    CompressionReport.cpp
     Crc32.cpp
     HufFileHeader.cpp
     HufSerializer.cpp

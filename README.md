@@ -2,6 +2,8 @@
 
 **A Huffman codec you can see working.** Compress a file, follow each byte through the tree, and restore the original from a single `.huf` archive. Two stations can exchange messages and files at the same time over TCP, with optional encryption.
 
+[Verify the assignment](docs/testing.md#assignment-checklist) with a worked binary example, four English text files and a two-station transfer.
+
 [Watch the 39-second demo](docs/media/entrelis-demo.mp4) · [Install](#install-or-update-on-windows) · [Huffman Lab](#huffman-lab) · [Benchmarks](docs/benchmarks.md) · [Build](#build-from-source) · [CLI](#command-line) · [Connect two stations](#connect-two-stations) · [Guides](#technical-guides)
 
 <img src="docs/images/studio-dark.png" alt="ENTRELIS Compression Studio showing the six-symbol sample, canonical Huffman tree, frequency and code tables, packed bits, and archive bytes." width="100%">
@@ -12,13 +14,16 @@ The startup sample begins with `ABRA`. Follow the branches from the root, taking
 
 The Windows package runs without installation. Extract the whole `ENTRELIS-Windows` folder and open `bin\entrelis.exe`. Keep `bin` and `plugins` together. If you have the source checkout, [package a release](#package-a-windows-release) first.
 
-To install it for your account with desktop and Start menu shortcuts, close ENTRELIS and run these commands in PowerShell from the folder that contains `ENTRELIS-Windows`. They also update an existing copy. Everything in the old program folder is replaced, so keep your own files elsewhere. Your settings are kept.
+To install it for your account with desktop and Start menu shortcuts, close ENTRELIS and run these commands in PowerShell from the folder that contains `ENTRELIS-Windows`. Updates keep the previous installation in a dated backup folder. Your settings are kept.
 
 ```powershell
 $app = "$env:LOCALAPPDATA\Programs\ENTRELIS"
 $package = Resolve-Path .\ENTRELIS-Windows -ErrorAction Stop
-if (Test-Path $app) { Remove-Item $app -Recurse -ErrorAction Stop }
-Copy-Item $package $app -Recurse
+if (!(Test-Path -LiteralPath "$package\bin\entrelis.exe")) { throw 'Check the extracted package.' }
+if (Test-Path -LiteralPath $app) {
+    Move-Item -LiteralPath $app -Destination "$app-$(Get-Date -Format yyyyMMdd-HHmmss)" -ErrorAction Stop
+}
+Copy-Item -LiteralPath $package -Destination $app -Recurse -ErrorAction Stop
 
 $shell = New-Object -ComObject WScript.Shell
 foreach ($place in 'Desktop', 'Programs') {
@@ -31,7 +36,7 @@ foreach ($place in 'Desktop', 'Programs') {
 }
 ```
 
-Update every station that exchanges files. Older copies cannot read archives made by this version.
+Update both stations before exchanging files. Version 2 archives require a version 2 reader. ENTRELIS also reads version 1 archives.
 
 ## Try the sample
 
@@ -166,6 +171,8 @@ cmake -E compare_files examples/input/station-letter.txt out/restored.txt
 ## Connect two stations
 
 Open two windows on the same computer. In **Network Center**, enter the following values and choose **Start listening** in each window.
+
+[View Network Center in the light theme](docs/images/network-center.png)
 
 | Station | Listen address | Listen port | Peer address | Peer port |
 | --- | --- | ---: | --- | ---: |

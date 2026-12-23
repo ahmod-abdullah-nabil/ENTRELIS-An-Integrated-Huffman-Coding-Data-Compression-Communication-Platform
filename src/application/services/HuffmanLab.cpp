@@ -5,43 +5,39 @@
 #include "core/coding/CanonicalCodeGenerator.hpp"
 #include "core/tree/HuffmanTreeBuilder.hpp"
 
-#include <map>
 #include <stdexcept>
 
 namespace entrelis::application {
 
-MergeLesson buildLesson(const core::FrequencyTable& counts)
+MergeLesson buildLesson(const format::CompressionSnapshot& report)
 {
-    const auto tree = core::HuffmanTreeBuilder::build(counts);
+    if (report && report->root) { return {report->uniqueSymbols(), report}; }
+
+    // Samples and imported archives have no merge history. Reconstruct
+    // it from observed counts without modifying the stored codebook.
     auto canonical = std::make_shared<format::CompressionReport>();
-    canonical->frequencies = counts;
+    if (report) { canonical->frequencies = report->frequencies; }
+    const auto tree = core::HuffmanTreeBuilder::build(canonical->frequencies);
+    canonical->captureTree(tree);
     canonical->originalSize = tree.root() ? tree.root()->frequency : 0;
     canonical->codes = core::CanonicalCodeGenerator::generate(tree.codeLengths());
-    MergeLesson lesson{{}, canonical->uniqueSymbols(), canonical};
-    std::map<const core::HuffmanNode*, std::size_t> ids;
-    for (std::size_t i = 0; i < tree.nodeCount(); ++i) {
-        const auto& node = tree.nodeAt(i);
-        ids.emplace(&node, i);
-        if (node.left) {
-            lesson.nodes.push_back({node.frequency, {}, ids.at(node.left), ids.at(node.right)});
-        } else {
-            lesson.nodes.push_back({node.frequency, node.minimumSymbol, {}, {}});
-            canonical->payloadBits += node.frequency * canonical->codes[node.minimumSymbol].size();
-        }
+    for (std::size_t i = 0; i < canonical->codes.size(); ++i) {
+        canonical->payloadBits += canonical->frequencies[i] * canonical->codes[i].size();
     }
-    return lesson;
+    return {canonical->uniqueSymbols(), canonical};
 }
 
 std::vector<std::size_t> MergeLesson::queue(std::size_t merges) const
 {
-    if (nodes.empty()) { return {}; }
-    if (merges >= leaves - 1) { return {nodes.size() - 1}; }
+    if (!leaves) { return {}; }
+    const auto& tree = nodes();
+    if (merges >= leaves - 1) { return {tree.size() - 1}; }
     // The builder removes children in priority order. Future removals of
     // already-created nodes give the exact queue, including ties.
     std::vector<std::size_t> result;
     const auto next = leaves + merges;
-    for (auto i = next; i < nodes.size(); ++i) {
-        for (auto id : {*nodes[i].left, *nodes[i].right}) {
+    for (auto i = next; i < tree.size(); ++i) {
+        for (auto id : {*tree[i].left, *tree[i].right}) {
             if (id < next) { result.push_back(id); }
         }
     }

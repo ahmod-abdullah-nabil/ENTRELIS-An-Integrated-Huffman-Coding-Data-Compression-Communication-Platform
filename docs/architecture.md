@@ -15,8 +15,7 @@ The desktop composes a Qt Widgets station with file services and a TCP link. The
 
 ## Data flow
 
-- **Teach the codec.** [HuffmanLab](../src/application/services/HuffmanLab.cpp) reads the core builder's nodes in creation order and reconstructs the queue from their removal order. Playback retains indices into a snapshot. The independent playground expands the real packed payload and walks the canonical tree to recover edited input of unknown output length. The archive decoder still requires declared sizes, valid padding and a matching CRC32.
-
+- **Replay construction.** [CompressionReport](../src/format/CompressionReport.cpp) records leaves in byte order followed by parents in merge order. The root is the final node of a nonempty tree. [Huffman Lab](../src/application/services/HuffmanLab.cpp) reuses the file report and reconstructs the priority queue from the order in which children were removed. For samples and imported archives it builds a separate tree from the observed counts, preserving the stored codes.
 - **Analyze and encode.** The station asks the application service for a compression report. Analysis leaves the destination unset. Encoding streams the source into a new archive. Studio and the analysis views share an immutable report and draw the canonical tree that matches the emitted codes.
 - **Open and restore.** The application service decodes the archive into private temporary storage. Successful verification makes the recovered bytes and codebook available to the station. Saving copies the full verified result to a new destination. The preview is limited to 4 KiB.
 - **Receive.** The TCP link hands the station a complete frame. The station requests verification on a worker thread and acknowledges the result through the link. A verified receipt can be inspected or saved independently of the outgoing transfer.

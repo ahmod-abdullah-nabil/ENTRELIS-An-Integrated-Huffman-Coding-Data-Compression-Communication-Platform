@@ -29,11 +29,15 @@ The light theme keeps file content on white panels. The [shared palette](../src/
 
 | Color | Hex | Main uses |
 | --- | --- | --- |
-| Pale Sky | `#C1DBE3` | Table headers, internal tree nodes, file tiles and incoming transfer progress |
-| Tea Green | `#C7DFC5` | Selected navigation and rows, completed steps, leaf nodes and savings |
-| Pine Teal | `#034C3C` | Navigation background, page headings, root node and tree toolbar |
-| Ash Brown | `#6F584B` | Branch digits, file metadata, hints and other secondary text |
-| Emerald Depths | `#12664F` | Primary actions, codewords, checkmarks and activity indicators |
+| Pale Sky | `#C6E0EA` | Table headers, internal tree nodes, file tiles and incoming transfer progress |
+| Tea Green | `#CFEBDA` | Selected navigation and rows, completed steps, leaf nodes and savings |
+| Pine Teal | `#0A4638` | Navigation background, page headings, root node and tree toolbar |
+| Moss Slate | `#5E7267` | Branch digits, file metadata, hints and other secondary text |
+| Emerald | `#0C7A5C` | Primary actions, codewords, checkmarks and activity indicators |
+
+The dark theme keeps its original deep blue-slate canvas and mint accent, unchanged by the light palette refresh.
+
+<img src="images/studio-light.png" alt="Light Compression Studio with byte counts, six canonical codes and the 600-byte sample tree." width="100%">
 
 Leaf nodes use rounded capsules and internal nodes use circles. The workflow shows a checkmark for completed steps, and errors include a written explanation. On short windows, the light theme reduces panel padding to make more room for the two aligned tables.
 

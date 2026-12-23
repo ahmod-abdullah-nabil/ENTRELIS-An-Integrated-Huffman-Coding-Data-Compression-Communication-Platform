@@ -366,10 +366,10 @@ public:
         const double spacing = std::clamp(report->uniqueSymbols() * 5.5, 72., 180.);
         const bool dark = darkTheme(*this);
         const QColor foreground(dark ? "#f9fcf8" : light::pineTeal);
-        const QColor bitInk(dark ? "#f9fcf8" : light::ashBrown);
-        edgeColor_ = QColor(dark ? "#d3e4df" : "#748983");
-        const QColor green(dark ? "#acd678" : "#79a98a");
-        const QColor blue(dark ? "#8acbf1" : "#7caaba");
+        const QColor bitInk(dark ? "#f9fcf8" : light::mossSlate);
+        edgeColor_ = QColor(dark ? "#d3e4df" : "#6E8A80");
+        const QColor green(dark ? "#acd678" : "#74A892");
+        const QColor blue(dark ? "#8acbf1" : "#78A9BC");
         QFont font("Segoe UI");
         font.setPixelSize(20);
         font.setWeight(QFont::DemiBold);
@@ -398,7 +398,7 @@ public:
             const auto caption = node.symbol ? QStringLiteral("%1:%2").arg(shortSymbol(*node.symbol)).arg(node.frequency)
                                              : QString::number(node.frequency);
             auto* label = scene()->addSimpleText(caption, font);
-            label->setBrush(!id ? QColor(dark ? "#192726" : "#ffffff") : foreground);
+            label->setBrush(!id ? QColor(dark ? "#192726" : "#FFFFFF") : foreground);
             const auto labelBounds = label->boundingRect();
             const qreal height = node.symbol ? 37 : id ? 46 : 58;
             const qreal width = std::max(height, std::min(84., labelBounds.width() + 20.));
@@ -413,10 +413,10 @@ public:
                 fill.setColorAt(0, QColor(dark ? "#e4fff1" : light::emerald));
                 fill.setColorAt(1, QColor(dark ? "#92ecd2" : light::pineTeal));
             } else if (node.symbol) {
-                fill.setColorAt(0, QColor(dark ? "#437b41" : "#e6f1e4"));
+                fill.setColorAt(0, QColor(dark ? "#437b41" : "#E4F2EA"));
                 fill.setColorAt(1, QColor(dark ? "#214d30" : light::teaGreen));
             } else {
-                fill.setColorAt(0, QColor(dark ? "#357fb0" : "#e3f0f4"));
+                fill.setColorAt(0, QColor(dark ? "#357fb0" : "#E4F2F7"));
                 fill.setColorAt(1, QColor(dark ? "#1b4466" : light::paleSky));
             }
             const auto stroke = !id ? QColor(dark ? "#c5fce8" : light::pineTeal) : node.symbol ? green : blue;

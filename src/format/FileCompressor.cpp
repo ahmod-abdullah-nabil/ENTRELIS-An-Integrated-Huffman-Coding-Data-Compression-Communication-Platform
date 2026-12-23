@@ -15,21 +15,6 @@
 namespace entrelis::format {
 namespace {
 
-CompressionTreeNode::Id snapshotNode(const core::HuffmanNode& node, std::vector<CompressionTreeNode>& nodes)
-{
-    const auto id = nodes.size();
-    nodes.push_back({node.frequency, {}, {}, {}});
-    if (node.left) {
-        const auto left = snapshotNode(*node.left, nodes);
-        const auto right = snapshotNode(*node.right, nodes);
-        nodes[id].left = left;
-        nodes[id].right = right;
-    } else {
-        nodes[id].symbol = node.minimumSymbol;
-    }
-    return id;
-}
-
 class Pipeline
 {
 public:
@@ -112,9 +97,7 @@ CompressionSnapshot compressFile(const std::filesystem::path& source, const std:
         report->crc32 = header.crc32;
         report->originalName = header.originalName;
         report->frequencies = frequencies;
-        if (const auto* root = tree.root()) {
-            report->root = snapshotNode(*root, report->tree);
-        }
+        report->captureTree(tree);
         if (destination) { report->outputPath = std::filesystem::absolute(*destination); }
     }
     if (!destination) {

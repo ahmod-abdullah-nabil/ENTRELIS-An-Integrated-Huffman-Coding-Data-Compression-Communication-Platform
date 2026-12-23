@@ -27,7 +27,7 @@ private:
         const bool dark = darkTheme(*this);
         const bool active = underMouse() || hasFocus();
         const QColor ink = active ? QColor(dark ? "#6bebc4" : light::emerald)
-                                  : QColor(dark ? "#496879" : "#96b5ae");
+                                  : QColor(dark ? "#496879" : "#9BB9AC");
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(QPen(ink, active ? 4 : 3, Qt::SolidLine, Qt::RoundCap));

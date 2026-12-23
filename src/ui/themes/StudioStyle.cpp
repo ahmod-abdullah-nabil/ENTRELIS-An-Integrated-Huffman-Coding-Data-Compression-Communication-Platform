@@ -31,14 +31,14 @@ void configureApplicationStyle(QApplication& application)
 
     // Dialogs use the application palette. Each station applies its own theme.
     QPalette palette = application.style()->standardPalette();
-    palette.setColor(QPalette::Window, QColor("#f1f3f8"));
+    palette.setColor(QPalette::Window, QColor("#F2F5F0"));
     palette.setColor(QPalette::Base, Qt::white);
-    palette.setColor(QPalette::AlternateBase, QColor("#f7f9fc"));
+    palette.setColor(QPalette::AlternateBase, QColor("#F5FAF6"));
     for (auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) {
-        palette.setColor(role, QColor("#23273c"));
-        palette.setColor(QPalette::Disabled, role, QColor("#787e90"));
+        palette.setColor(role, QColor("#122B22"));
+        palette.setColor(QPalette::Disabled, role, QColor("#75877D"));
     }
-    palette.setColor(QPalette::Highlight, QColor("#118573"));
+    palette.setColor(QPalette::Highlight, QColor("#0C7A5C"));
     palette.setColor(QPalette::HighlightedText, Qt::white);
     application.setPalette(palette);
 }
@@ -221,15 +221,15 @@ void styleStation(QWidget& station, bool dark, bool compact)
     const auto color = [dark](const char* light, const char* night) {
         return QString::fromLatin1(dark ? night : light);
     };
-    const auto canvas = color("#f1f5f5", "#080f19");
-    const auto surface = color("#ffffff", "#142331");
-    const auto tint = color("#f5f9fa", "#192d3a");
-    const auto stroke = color("#cbdcda", "#324b5a");
-    const auto ink = color("#193932", "#edf8ff");
-    const auto muted = color(light::ashBrown, "#b5ccd7");
+    const auto canvas = color("#F2F5F0", "#080f19");
+    const auto surface = color("#FFFFFF", "#142331");
+    const auto tint = color("#F5FAF6", "#192d3a");
+    const auto stroke = color("#CCDFD3", "#324b5a");
+    const auto ink = color("#122B22", "#edf8ff");
+    const auto muted = color(light::mossSlate, "#b5ccd7");
     const auto accent = color(light::emerald, "#6bebc4");
     const auto selected = color(light::teaGreen, "#18534d");
-    const auto blue = color("#305f70", "#75ceff");
+    const auto blue = color("#2E6B82", "#75ceff");
     QPalette palette = station.palette();
     palette.setColor(QPalette::Window, QColor(canvas));
     palette.setColor(QPalette::WindowText, QColor(ink));
@@ -247,7 +247,7 @@ void styleStation(QWidget& station, bool dark, bool compact)
     if (!dark) {
         style += readStyle(":/studio/styles/light.qss");
         style.replace("@sky", light::paleSky).replace("@tea", light::teaGreen)
-            .replace("@pine", light::pineTeal).replace("@ash", light::ashBrown);
+            .replace("@pine", light::pineTeal);
     }
     if (compact) {
         style += QStringLiteral(R"css(
@@ -267,23 +267,23 @@ void styleStation(QWidget& station, bool dark, bool compact)
             QPlainTextEdit#studioHex { font-size: 12px; }
         )css");
     }
-    style.replace("@primarytop", color(light::emerald, "#0c9576")).replace("@primarybottom", color(light::pineTeal, "#00634f"))
+    style.replace("@primarytop", color("#0D8061", "#0c9576")).replace("@primarybottom", color(light::pineTeal, "#00634f"))
         .replace("@navtop", color(light::teaGreen, "#1e6054")).replace("@navbottom", color(light::teaGreen, "#103c3d"))
         .replace("@navink", color(light::pineTeal, "#ceffed")).replace("@navrim", color(light::teaGreen, "#44d3a4"))
-        .replace("@top", color("#ffffff", "#273f4d")).replace("@bottom", color("#fcfdfd", "#172736"))
-        .replace("@panel", color("#ffffff", "#101e2b")).replace("@brand", color(light::pineTeal, "#effbf8"))
-        .replace("@heading", "\"Segoe UI\"").replace("@ridge", color("#e4f0f2", "#1c4144"))
-        .replace("@rule", color("#e0eae9", "#263c4a")).replace("@cap", color("#e6f1f4", "#355266"))
-        .replace("@stem", color(light::paleSky, "#233849")).replace("@rim", color("#b0c9c8", "#446475"))
+        .replace("@top", color("#FFFFFF", "#273f4d")).replace("@bottom", color("#FBFDFC", "#172736"))
+        .replace("@panel", color("#FFFFFF", "#101e2b")).replace("@brand", color(light::pineTeal, "#effbf8"))
+        .replace("@heading", "\"Segoe UI\"").replace("@ridge", color("#E7F2EC", "#1c4144"))
+        .replace("@rule", color("#E2EDE6", "#263c4a")).replace("@cap", color("#E8F4EE", "#355266"))
+        .replace("@stem", color(light::paleSky, "#233849")).replace("@rim", color("#AFCABC", "#446475"))
         .replace("@lead", color(light::emerald, "#2caae6")).replace("@tail", color(light::pineTeal, "#14669c"));
     style.replace("@canvas", canvas).replace("@surface", surface).replace("@stroke", stroke)
         .replace("@ink", ink).replace("@muted", muted).replace("@accent", accent).replace("@tint", tint)
-        .replace("@selected", selected).replace("@hover", color("#e7f1e6", "#18534d"))
-        .replace("@blue", blue).replace("@disabled", color("#607672", "#96acba"))
-        .replace("@error", color("#9b392a", "#ffada5"))
+        .replace("@selected", selected).replace("@hover", color("#E5F3EB", "#18534d"))
+        .replace("@blue", blue).replace("@disabled", color("#75877D", "#96acba"))
+        .replace("@error", color("#A03A2B", "#ffada5"))
         .replace("@tableHead", color(light::paleSky, "#1b3241"))
-        .replace("@stream", color("#edf5eb", "#0b1924"))
-        .replace("@handle", color("#7da39d", "#496879"));
+        .replace("@stream", color("#EDF6EF", "#0b1924"))
+        .replace("@handle", color("#7FA79A", "#496879"));
     station.setStyleSheet(style);
     for (auto* action : station.findChildren<QAction*>()) {
         if (!action->property("glyph").isValid()) { continue; }
@@ -301,7 +301,7 @@ void styleStation(QWidget& station, bool dark, bool compact)
                 || button->property("role") == "primary" || (!dark && button->property("inverted").toBool());
             QIcon icon(artwork(glyph, white ? Qt::white : QColor(nav ? (dark ? "#eff6ee" : light::teaGreen) : accent)));
             icon.addPixmap(artwork(glyph, QColor(nav ? (dark ? "#f3ffe8" : light::pineTeal) : accent)), QIcon::Normal, QIcon::On);
-            icon.addPixmap(artwork(glyph, QColor(dark ? muted : "#607672")), QIcon::Disabled);
+            icon.addPixmap(artwork(glyph, QColor(dark ? muted : "#75877D")), QIcon::Disabled);
             button->setIcon(icon);
         } else if (auto* label = qobject_cast<QLabel*>(widget)) {
             const auto ink = dark ? "#75efbe" : label->property("inverted").toBool() ? light::teaGreen : light::emerald;

@@ -10,11 +10,11 @@ namespace entrelis::ui {
 
 // Shared by the light stylesheet and the custom-painted controls.
 namespace light {
-inline constexpr char paleSky[] = "#C1DBE3";
-inline constexpr char teaGreen[] = "#C7DFC5";
-inline constexpr char pineTeal[] = "#034C3C";
-inline constexpr char ashBrown[] = "#6F584B";
-inline constexpr char emerald[] = "#12664F";
+inline constexpr char paleSky[] = "#C6E0EA";
+inline constexpr char teaGreen[] = "#CFEBDA";
+inline constexpr char pineTeal[] = "#0A4638";
+inline constexpr char mossSlate[] = "#5E7267";
+inline constexpr char emerald[] = "#0C7A5C";
 } // namespace light
 
 enum class Glyph {

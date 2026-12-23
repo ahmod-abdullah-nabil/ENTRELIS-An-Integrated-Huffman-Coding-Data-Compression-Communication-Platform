@@ -71,9 +71,9 @@ void StationBanner::paintEvent(QPaintEvent*)
     QPainter painter(this);
     const bool dark = darkTheme(*this);
     QLinearGradient fill(0, 0, width(), height());
-    fill.setColorAt(0, QColor(dark ? "#123634" : "#ffffff"));
-    fill.setColorAt(.45, QColor(dark ? "#112330" : "#ffffff"));
-    fill.setColorAt(1, QColor(dark ? "#0b1826" : "#f2f8f7"));
+    fill.setColorAt(0, QColor(dark ? "#123634" : "#FFFFFF"));
+    fill.setColorAt(.45, QColor(dark ? "#112330" : "#FFFFFF"));
+    fill.setColorAt(1, QColor(dark ? "#0b1826" : "#F3F8F3"));
     painter.fillRect(rect(), fill);
     const int length = std::clamp(width() / 3, 320, 650);
     paintRibbon(painter, QRectF(width() - 306 - length, 0, length, height()), dark, true);
@@ -97,7 +97,7 @@ void StationRail::paintEvent(QPaintEvent*)
     const QColor base(dark ? "#071720" : light::pineTeal);
     QLinearGradient forest(0, 0, width(), height() * .48);
     forest.setColorAt(0, QColor(dark ? "#102e32" : light::pineTeal));
-    forest.setColorAt(.55, QColor(dark ? "#0c2030" : "#0a5947"));
+    forest.setColorAt(.55, QColor(dark ? "#0c2030" : "#085748"));
     forest.setColorAt(1, base);
     painter.fillRect(rect(), forest);
 
@@ -107,9 +107,9 @@ void StationRail::paintEvent(QPaintEvent*)
     painter.drawPixmap(art, foliage_);
     QLinearGradient fade(art.topLeft(), art.bottomLeft());
     fade.setColorAt(0, base);
-    fade.setColorAt(.34, QColor(dark ? "#33102128" : "#6912664f"));
-    fade.setColorAt(.64, QColor(dark ? "#49071c26" : "#5212664f"));
-    fade.setColorAt(.87, QColor(dark ? "#dd0a181b" : "#e0034c3c"));
+    fade.setColorAt(.34, QColor(dark ? "#33102128" : "#690C7A5C"));
+    fade.setColorAt(.64, QColor(dark ? "#49071c26" : "#520C7A5C"));
+    fade.setColorAt(.87, QColor(dark ? "#dd0a181b" : "#E00A4638"));
     fade.setColorAt(1, QColor(dark ? "#0b181b" : light::pineTeal));
     painter.fillRect(art, fade);
     painter.setPen(QColor(210, 233, 217, 45));
@@ -134,11 +134,11 @@ void FileTile::paintEvent(QPaintEvent*)
     outline.lineTo(0, 5);
     outline.quadTo(0, 0, 5, 0);
     QLinearGradient paper(0, 0, w, h);
-    paper.setColorAt(0, QColor(dark ? "#438c86" : "#eaf4f6"));
+    paper.setColorAt(0, QColor(dark ? "#438c86" : "#E8F4F3"));
     paper.setColorAt(1, QColor(dark ? "#145060" : light::paleSky));
     p.fillPath(outline.translated(0, 2), QColor(0, 30, 15, 35));
     p.fillPath(outline, paper);
-    p.setPen(QColor(dark ? "#92bdb1" : "#8bb2bd"));
+    p.setPen(QColor(dark ? "#92bdb1" : "#8BB0BC"));
     p.drawPath(outline);
     p.setBrush(QColor(dark ? "#d4e5da" : light::emerald));
     p.drawPolygon(QPolygonF{{w-fold, 0}, {w-fold, fold}, {w, fold}});
@@ -153,9 +153,9 @@ void FileTile::paintEvent(QPaintEvent*)
 void paintTreeBackdrop(QPainter& painter, const QRect& bounds, bool dark)
 {
     QLinearGradient fill(bounds.topLeft(), bounds.bottomRight());
-    fill.setColorAt(0, QColor(dark ? "#143637" : "#f5faf5"));
-    fill.setColorAt(.48, QColor(dark ? "#0e1c29" : "#ffffff"));
-    fill.setColorAt(1, QColor(dark ? "#132b3e" : "#f0f7f9"));
+    fill.setColorAt(0, QColor(dark ? "#143637" : "#F4FAF5"));
+    fill.setColorAt(.48, QColor(dark ? "#0e1c29" : "#FFFFFF"));
+    fill.setColorAt(1, QColor(dark ? "#132b3e" : "#EFF7F5"));
     painter.fillRect(bounds, fill);
     paintRibbon(painter, bounds, dark, false);
 }

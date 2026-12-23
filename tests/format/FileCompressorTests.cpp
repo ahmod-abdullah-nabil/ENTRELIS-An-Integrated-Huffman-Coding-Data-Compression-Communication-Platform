@@ -7,6 +7,38 @@ using namespace entrelis::format;
 
 using FileCompressorTest = FileTest;
 
+TEST_F(FileCompressorTest, PacksEnglishTextIntoExactlyTheExpectedBits)
+{
+    const auto source = directory / "english.txt";
+    const auto archive = directory / "english.huf";
+    const auto restored = directory / "restored.txt";
+    const std::vector<Byte> original{'B', 'A', 'N', 'A', 'N', 'A'};
+    write(source, original);
+    const auto report = FileCompressor{}.compressWithReport(source, archive);
+    entrelis::core::FrequencyTable expected{};
+    expected['A'] = 3;
+    expected['B'] = 1;
+    expected['N'] = 2;
+    EXPECT_EQ(report->frequencies, expected);
+    ASSERT_TRUE(report->root);
+    EXPECT_EQ(report->tree.at(*report->root).frequency, 6u);
+    EXPECT_EQ(report->codes['A'], (std::vector<Byte>{0}));
+    EXPECT_EQ(report->codes['B'], (std::vector<Byte>{1, 0}));
+    EXPECT_EQ(report->codes['N'], (std::vector<Byte>{1, 1}));
+
+    // B A N A N A -> 10 0 11 0 11 0, followed by seven padding zeros.
+    const auto bytes = read(archive);
+    const auto offset = report->headerSize();
+    ASSERT_EQ(report->payloadBits, 9u);
+    ASSERT_EQ(bytes.size(), offset + 2);
+    EXPECT_EQ(bytes[offset], 0b10011011);
+    EXPECT_EQ(bytes[offset + 1], 0);
+
+    ASSERT_TRUE(std::filesystem::remove(source));
+    FileDecompressor{}.decompress(archive, restored);
+    EXPECT_EQ(read(restored), original);
+}
+
 TEST_F(FileCompressorTest, ReportsThePublishedPayloadAndAllSixStages)
 {
     std::vector<Byte> input{0, 0, 0, 0xff, 0xff, 'A'};

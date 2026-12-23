@@ -147,16 +147,16 @@ public:
     void arrange()
     {
         rise_.stop();
-        points_.resize(lesson_.nodes.size());
+        points_.resize(lesson_.nodes().size());
         next_ = lesson_.leaves;
         if (points_.empty()) { viewport()->update(); return; }
         qreal x = 0;
         labelWidth_ = 86;
-        for (const auto& node : lesson_.nodes) {
+        for (const auto& node : lesson_.nodes()) {
             labelWidth_ = std::max(labelWidth_, fontMetrics().horizontalAdvance(describe(node)) + 36);
         }
         const auto place = [&](auto&& visit, std::size_t id) -> QPointF {
-            const auto& node = lesson_.nodes[id];
+            const auto& node = lesson_.nodes()[id];
             if (node.symbol) {
                 x += labelWidth_ + 26;
                 return points_[id] = QPointF(x, 0);
@@ -194,7 +194,7 @@ private:
     {
         if (points_.empty()) { return; }
         const auto id = std::min(next_, points_.size() - 1);
-        const auto& node = lesson_.nodes[id];
+        const auto& node = lesson_.nodes()[id];
         if (node.left) {
             auto bounds = QRectF(points_[*node.left], points_[*node.right]).normalized();
             bounds.setTop(points_[id].y());
@@ -226,10 +226,10 @@ private:
         paintTreeBackdrop(*p, viewport()->rect(), dark);
         p->restore();
         const auto accent = QColor(dark ? "#51dcad" : light::emerald);
-        const auto edge = QColor(dark ? "#71959f" : "#769a99");
+        const auto edge = QColor(dark ? "#71959f" : "#6E8A80");
         const auto ink = QColor(dark ? "#edfefa" : light::pineTeal);
         const bool pending = next_ < points_.size();
-        const auto& pair = pending ? lesson_.nodes[next_] : lesson_.nodes.back();
+        const auto& pair = pending ? lesson_.nodes()[next_] : lesson_.nodes().back();
         const auto point = [&](std::size_t id) {
             auto pos = points_[id];
             if (id + 1 == next_ && rise_.state() == QAbstractAnimation::Running) {
@@ -243,12 +243,12 @@ private:
         font.setPixelSize(15);
         p->setFont(font);
         for (auto id = lesson_.leaves; id < next_ + pending; ++id) {
-            const auto& parent = lesson_.nodes[id];
+            const auto& parent = lesson_.nodes()[id];
             p->setPen(id == next_ ? QPen(accent, 2, Qt::DashLine) : QPen(edge, 2));
             for (auto child : {*parent.left, *parent.right}) { p->drawLine(point(id), point(child)); }
         }
         for (std::size_t i = 0; i < next_ + pending; ++i) {
-            const auto& node = lesson_.nodes[i];
+            const auto& node = lesson_.nodes()[i];
             const bool selected = pending ? i == pair.left || i == pair.right : i + 1 == next_;
             const bool ghost = i == next_;
             const auto fill = node.symbol ? QColor(dark ? "#204a41" : light::teaGreen)
@@ -257,10 +257,10 @@ private:
             const auto w = std::max(node.symbol ? 78 : 46, p->fontMetrics().horizontalAdvance(label) + 26);
             QRectF box(0, 0, w, 44);
             box.moveCenter(point(i));
-            p->setBrush(ghost ? QColor(dark ? "#142b33" : "#ffffff") : selected ? accent : fill);
+            p->setBrush(ghost ? QColor(dark ? "#142b33" : "#FFFFFF") : selected ? accent : fill);
             p->setPen(QPen(selected || ghost ? accent : edge, selected ? 2 : 1, ghost ? Qt::DashLine : Qt::SolidLine));
             p->drawRoundedRect(box, 22, 22);
-            p->setPen(selected ? QColor(dark ? "#052b27" : "#ffffff") : ghost ? accent : ink);
+            p->setPen(selected ? QColor(dark ? "#052b27" : "#FFFFFF") : ghost ? accent : ink);
             p->drawText(box, Qt::AlignCenter, label);
         }
     }
@@ -310,7 +310,7 @@ public:
 
     void setReport(const format::CompressionSnapshot& report)
     {
-        lesson_ = application::buildLesson(report ? report->frequencies : core::FrequencyTable{});
+        lesson_ = application::buildLesson(report);
         storedDiffers_ = report && report->codes != lesson_.canonical->codes;
         playback_->reset(lesson_.leaves ? int(lesson_.leaves) + 1 : 0);
         forest_->arrange();
@@ -350,18 +350,18 @@ private:
         const auto queue = lesson_.queue(step);
         remaining_->setText(tr("%1 in queue").arg(queue.size()));
         if (queue.size() == 1) {
-            title_->setText(tr("Root complete  ·  %1 bytes").arg(lesson_.nodes.back().frequency));
+            title_->setText(tr("Root complete  ·  %1 bytes").arg(lesson_.nodes().back().frequency));
             note_->setText(leaves == 1 ? tr("One distinct byte needs no merge. Its code is 0.")
                 : tr("Count the edges from the root to each byte to get its code length. Next, assign the actual bits."));
             return;
         }
-        const auto a = lesson_.nodes[queue[0]].frequency;
-        const auto b = lesson_.nodes[queue[1]].frequency;
+        const auto a = lesson_.nodes()[queue[0]].frequency;
+        const auto b = lesson_.nodes()[queue[1]].frequency;
         title_->setText(tr("Merge %1 of %2     %3 + %4 = %5").arg(step + 1).arg(leaves - 1).arg(a).arg(b).arg(a + b));
         QStringList weights;
         for (auto id : queue) {
             if (weights.size() == 6) { weights << "…"; break; }
-            weights << describe(lesson_.nodes[id]);
+            weights << describe(lesson_.nodes()[id]);
         }
         note_->setText(tr("Smallest first     %1").arg(weights.join("     |     ")));
     }

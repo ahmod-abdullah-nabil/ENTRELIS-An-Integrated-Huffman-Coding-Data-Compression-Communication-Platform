@@ -153,7 +153,7 @@ protected:
         QPainter painter(this);
         constexpr qreal high = 14;
         const qreal low = height() - 14;
-        painter.setPen(QPen(QColor(darkTheme(*this) ? "#324b5a" : "#cbdcda"), 1, Qt::DashLine));
+        painter.setPen(QPen(QColor(darkTheme(*this) ? "#324b5a" : "#CCDFD3"), 1, Qt::DashLine));
         for (const auto y : {high, low}) { painter.drawLine(QPointF(0, y), QPointF(width(), y)); }
         if (!count_) { return; }
         const qreal spacing = width() / qreal(count_);

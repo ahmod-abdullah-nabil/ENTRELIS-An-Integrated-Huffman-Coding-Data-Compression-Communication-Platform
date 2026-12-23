@@ -8,6 +8,8 @@
 #include <memory>
 #include <optional>
 
+namespace entrelis::core { class HuffmanTree; }
+
 namespace entrelis::format {
 
 enum class CompressionStage { Load, Analyze, BuildTree, GenerateCodes, Encode, Save };
@@ -37,6 +39,8 @@ struct CompressionReport
     std::uint32_t crc32{};
     core::FrequencyTable frequencies{};
     core::CanonicalCodeTable codes;
+    // Leaves in byte order followed by parents in merge order. Imported
+    // archives carry lengths only and have no construction snapshot.
     std::vector<CompressionTreeNode> tree;
     std::optional<CompressionTreeNode::Id> root;
     std::vector<core::Byte> payloadPreview;
@@ -45,6 +49,8 @@ struct CompressionReport
     std::uint16_t version = HufFileHeader::currentVersion;
     std::uint16_t flags{};
     std::string originalName;
+
+    void captureTree(const core::HuffmanTree& built);
 
     std::uint64_t payloadSize() const noexcept { return payloadBits / 8 + (payloadBits % 8 != 0); }
     HufFileHeader header() const

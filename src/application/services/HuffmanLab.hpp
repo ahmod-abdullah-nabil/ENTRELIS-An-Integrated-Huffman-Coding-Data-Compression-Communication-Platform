@@ -9,15 +9,16 @@ namespace entrelis::application {
 
 struct MergeLesson
 {
-    std::vector<format::CompressionTreeNode> nodes;
     std::size_t leaves{};
     format::CompressionSnapshot canonical;
+
+    const auto& nodes() const { return canonical->tree; }
 
     // Indices of the remaining roots, in priority order, after this many merges.
     std::vector<std::size_t> queue(std::size_t merges) const;
 };
 
-MergeLesson buildLesson(const core::FrequencyTable& counts);
+MergeLesson buildLesson(const format::CompressionSnapshot& report);
 
 struct PlaygroundInput
 {

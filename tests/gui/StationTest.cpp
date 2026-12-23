@@ -151,6 +151,7 @@ private slots:
     void lightPaletteReturnsAfterSwitchingThemes();
     void studioRowsAlignAcrossThemesAndSizes();
     void buildsBeforeWritingAndRoundTripsAcrossTwoStations();
+    void exchangesEnglishFilesInBothDirections();
     void rejectsInvalidArchiveWithoutExposingItForDecode();
     void decompressesStandaloneArchiveFromToolbar();
     void startsOnDecompressionAndKeepsTheLastVerifiedFile();
@@ -456,26 +457,28 @@ void StationTest::opensStationMenuAndFollowsWalkthrough()
 void StationTest::labFollowsTheCodec()
 {
     using namespace entrelis;
-    core::FrequencyTable counts{};
-    QVERIFY(application::buildLesson(counts).queue(0).empty());
+    auto report = std::make_shared<format::CompressionReport>();
+    auto& counts = report->frequencies;
+    QVERIFY(application::buildLesson(report).queue(0).empty());
     counts[0] = 1;
-    QCOMPARE(application::buildLesson(counts).canonical->codes[0], core::CanonicalCode{0});
+    QCOMPARE(application::buildLesson(report).canonical->codes[0], core::CanonicalCode{0});
     counts.fill(1);
-    const auto lesson = application::buildLesson(counts);
+    const auto lesson = application::buildLesson(report);
+    QCOMPARE(application::buildLesson(lesson.canonical).canonical.get(), lesson.canonical.get());
     QCOMPARE(lesson.leaves, 256u);
     for (std::size_t step = 0; step < 256; ++step) {
         const auto queue = lesson.queue(step);
         QCOMPARE(queue.size(), 256 - step);
         std::uint64_t sum = 0, previous = 0;
         for (const auto id : queue) {
-            const auto frequency = lesson.nodes[id].frequency;
+            const auto frequency = lesson.nodes()[id].frequency;
             QVERIFY(frequency >= previous);
             previous = frequency;
             sum += frequency;
         }
         QCOMPARE(sum, 256u);
         if (queue.size() > 1) {
-            const auto& parent = lesson.nodes[256 + step];
+            const auto& parent = lesson.nodes()[256 + step];
             QCOMPARE(*parent.left, queue[0]);
             QCOMPARE(*parent.right, queue[1]);
         }
@@ -493,7 +496,7 @@ void StationTest::labFollowsTheCodec()
         const auto decoded = core::HuffmanDecoder::decode(r.payloadPreview, r.header().codeLengths,
             r.payloadBits, r.originalSize);
         QCOMPARE(QByteArray(reinterpret_cast<const char*>(decoded.data()), qsizetype(decoded.size())), output.bytes);
-        QCOMPARE(application::buildLesson(r.frequencies).canonical->codes, r.codes);
+        QCOMPARE(application::buildLesson(input.report).canonical->codes, r.codes);
     }
     const auto input = application::encodePlayground("ABRACADABRA");
     QVERIFY(!application::decodePlayground(*input.report, u"1").error.isEmpty());
@@ -729,7 +732,7 @@ void StationTest::lightPaletteReturnsAfterSwitchingThemes()
     };
     for (int pass = 0; pass < 2; ++pass) {
         QVERIFY(!window.property("stationDark").toBool());
-        QCOMPARE(codeColor(), QColor("#12664F"));
+        QCOMPARE(codeColor(), QColor("#0C7A5C"));
         QSet<QRgb> fills;
         QSet<QRgb> bits;
         for (auto* item : tree->scene()->items()) {
@@ -742,10 +745,10 @@ void StationTest::lightPaletteReturnsAfterSwitchingThemes()
                 if (label->text() == "0" || label->text() == "1") { bits.insert(label->brush().color().rgb()); }
             }
         }
-        for (const auto* color : {"#C1DBE3", "#C7DFC5", "#034C3C"}) {
+        for (const auto* color : {"#C6E0EA", "#CFEBDA", "#0A4638"}) {
             QVERIFY2(fills.contains(QColor(color).rgb()), color);
         }
-        QCOMPARE(bits, QSet<QRgb>{QColor("#6F584B").rgb()});
+        QCOMPARE(bits, QSet<QRgb>{QColor("#5E7267").rgb()});
         if (pass == 0) {
             toggle->click();
             QVERIFY(window.property("stationDark").toBool());
@@ -809,6 +812,48 @@ void StationTest::collapsingLogMakesRoomForEveryView()
             QTRY_COMPARE(pages->height(), expandedHeight);
         }
     }
+}
+
+void StationTest::exchangesEnglishFilesInBothDirections()
+{
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    MainWindow north, south;
+    const auto letter = QFINDTESTDATA("../../examples/input/station-letter.txt");
+    const auto chapter = QFINDTESTDATA("../../examples/input/alice-chapter-1.txt");
+    const auto prepare = [&](MainWindow& station, const QString& source, const QString& archive) {
+        QVERIFY(!source.isEmpty());
+        station.show();
+        selectFile(station.findChild<QPushButton*>("openSource"), source);
+        auto* build = station.findChild<QPushButton*>("buildTree");
+        QTRY_VERIFY(build->isEnabled());
+        build->click();
+        auto* encode = station.findChild<QPushButton*>("encodeArchive");
+        QTRY_VERIFY(encode->isEnabled());
+        selectFile(encode, folder.filePath(archive));
+        QTRY_VERIFY(station.findChild<QPushButton*>("sendArchive")->isEnabled());
+    };
+    prepare(north, letter, "north.huf");
+    prepare(south, chapter, "south.huf");
+    connectStations(north, south);
+    // Start both sends before processing either station's completion events.
+    north.findChild<QPushButton*>("sendArchive")->click();
+    south.findChild<QPushButton*>("sendArchive")->click();
+    const auto checkReceipt = [&](MainWindow& station, const QString& original, const QString& name) {
+        QTRY_COMPARE(station.findChild<QLabel*>("verifiedSends")->text(), QStringLiteral("1"));
+        QTRY_COMPARE(station.findChild<QLabel*>("verifiedReceipts")->text(), QStringLiteral("1"));
+        const auto output = folder.filePath(name);
+        auto* save = station.findChild<QPushButton*>("decodeReceived");
+        QTRY_VERIFY(save->isEnabled());
+        selectFile(save, output);
+        QTRY_VERIFY(QFile::exists(output));
+        QFile expected(original), actual(output);
+        QVERIFY(expected.open(QIODevice::ReadOnly));
+        QVERIFY(actual.open(QIODevice::ReadOnly));
+        QCOMPARE(actual.readAll(), expected.readAll());
+    };
+    checkReceipt(north, chapter, "received-at-north.txt");
+    checkReceipt(south, letter, "received-at-south.txt");
 }
 
 void StationTest::buildsBeforeWritingAndRoundTripsAcrossTwoStations()

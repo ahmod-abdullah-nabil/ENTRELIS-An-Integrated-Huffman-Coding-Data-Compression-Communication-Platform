@@ -1,5 +1,29 @@
 # Testing strategy
 
+## Assignment checklist
+
+| Requirement | How to verify it |
+| --- | --- |
+| Count each character | Open an English text file and select **Build Tree**. Character Frequency lists every byte, including spaces and line breaks. ASCII characters use one byte each. |
+| Construct the tree and assign binary codes | **Huffman Lab → Tree construction** replays the two smallest counts merging. **Codebook** lists the canonical codes whose lengths come from that tree. |
+| Write a binary file | **Encode** writes a self-contained [archive](binary-format.md). The test below checks the two actual payload bytes including padding. |
+| Restore the original file | **Decompression** needs only the archive. The [English integration test](../tests/integration/EnglishRoundTrip.cmake) invokes a separate decoder process and compares every restored file byte for byte. |
+| Send and receive in both directions | The [two-window test](../tests/gui/StationTest.cpp) opens different English files, builds both trees, encodes both files and starts both TCP sends before waiting. Each window saves and checks the other station's original bytes. |
+
+### Check the binary representation by hand
+
+For `BANANA` with no trailing newline, A occurs three times, B once and N twice. Merge B and N to get 3, then combine that subtree with A to get 6. The canonical codes are A = `0`, B = `10` and N = `11`.
+
+The six codes `10 0 11 0 11 0` give nine bits. The first eight form `10011011`. The ninth bit and seven zero padding bits form `00000000`. The [file test](../tests/format/FileCompressorTests.cpp) checks the payload bytes `9B 00` after the header, removes its temporary source and restores the six original bytes from the archive.
+
+### Demonstrate full duplex
+
+Follow the [two-station setup](../README.md#connect-two-stations). Encode [the letter](../examples/input/station-letter.txt) at A and [the chapter](../examples/input/alice-chapter-1.txt) at B. Send both archives, then save each incoming decoded payload to a fresh folder. A should recover 11,778 bytes and B should recover 1,372 bytes. Each window should show one verified send and one verified receipt.
+
+The [transport test](../tests/networking/DuplexTest.cpp) holds back both acknowledgments until both payloads have arrived. It exercises simultaneous delivery over real TCP sockets on loopback, including encrypted transfers on Windows. The two stations can run on one computer for this demonstration.
+
+## Automated suites
+
 The [CI workflow](../.github/workflows/ci.yml) builds the Qt-free codec and CLI on Linux and the full Qt station on Windows. Timing results are informational. Round-trip mismatches fail the job. The Windows job packages the tested build, and a version tag can stage a draft release after both test jobs pass.
 
 Huffman Lab tests check the real queue order, including ties and all 256 byte values, compare the editable decoder with the core on packed inputs, and exercise pause, replay, Unicode highlighting, invalid edits and reset. Set `ENTRELIS_DEMO` to an existing capture directory and run `entrelis_shell_tests renderDemo` on Windows to record the UI frames used by the [demo](media/entrelis-demo.mp4). The test uses isolated preferences and bundled examples.

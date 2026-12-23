@@ -37,10 +37,34 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: x64
-      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
-        with:
-          version: '6.12.1'
-          arch: win64_msvc2022_64
+      # Qt 6.12 publishes separate repositories per compiler architecture.
+      - name: Install verified Qt 6.12.1 modules for MSVC x64
+        run: |
+          $qt = Join-Path $env:RUNNER_TEMP 'Qt-6.12.1'
+          $base = 'https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121_msvc2022_64/qt.qt6.6121.win64_msvc2022_64/6.12.1-0-202611180427'
+          $modules = [ordered]@{
+            qtbase = '7e96dac9569f350c4e328be9f4a53ed18175ebfeec3e997cdd16832582ceb71e'
+            qtsvg = 'a45551f4e5876ad1b2cd8d969967f78f5040f3c31cf9991892a3da130b8ee739'
+            qttools = '38870d9905d612d6801d2b2e0d2a1e48dc84a641f0674ee7106df3a80f820215'
+            opengl32sw = '0a3913ba2b7472043a5eb7cbb5d081cf8753ae76fea92856545e9b54c8a8b9ea'
+          }
+          New-Item -ItemType Directory -Path $qt -Force | Out-Null
+          foreach ($name in $modules.Keys) {
+            $suffix = '-Windows-Windows_11_24H2-MSVC2022-Windows-Windows_11_24H2-X86_64.7z'
+            $dest = $qt
+            if ($name -eq 'opengl32sw') {
+              $suffix = '-64-mesa_11_2_2-signed_sha256.7z'
+              $dest = "$qt\bin"
+            }
+            $archive = Join-Path $env:RUNNER_TEMP "$name.7z"
+            curl.exe -fsSL --retry 3 "$base$name$suffix" -o $archive
+            if ($LASTEXITCODE -or (Get-FileHash $archive).Hash -ne $modules[$name]) { throw "Invalid Qt archive $name" }
+            & "$env:SystemRoot\System32\tar.exe" -xf $archive -C $dest
+            if ($LASTEXITCODE) { throw "Cannot extract $name" }
+          }
+          @('[Paths]', 'Prefix=..') | Set-Content "$qt\bin\qt.conf" -Encoding ascii
+          "CMAKE_PREFIX_PATH=$qt" >> $env:GITHUB_ENV
+          "$qt\bin" >> $env:GITHUB_PATH
       - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING=ON
       - run: cmake --build build --parallel 4
       - run: ctest --test-dir build --output-on-failure
