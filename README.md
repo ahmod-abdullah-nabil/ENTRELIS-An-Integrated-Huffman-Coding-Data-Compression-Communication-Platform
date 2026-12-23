@@ -4,10 +4,7 @@
 
 [Install](#install-or-update-on-windows) · [Try the sample](#try-the-sample) · [Build from source](#build-from-source) · [Command line](#command-line) · [Connect two stations](#connect-two-stations) · [Technical guides](#technical-guides)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-dark.png">
-  <img src="docs/images/studio-light.png" alt="ENTRELIS Compression Studio showing the six-symbol sample, canonical Huffman tree, frequency and code tables, packed bits, and archive bytes." width="100%">
-</picture>
+<img src="docs/images/studio-dark.png" alt="ENTRELIS Compression Studio showing the six-symbol sample, canonical Huffman tree, frequency and code tables, packed bits, and archive bytes." width="100%">
 
 The startup sample begins with `ABRA`. Follow the branches from the root, taking `0` to the left and `1` to the right. The codes are `0`, `100`, `110`, and `0`. Together they fill the first byte of the payload, **`01001100`**.
 
