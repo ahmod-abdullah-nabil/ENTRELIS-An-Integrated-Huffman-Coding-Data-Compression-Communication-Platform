@@ -152,8 +152,6 @@ Open two windows on the same computer. In **Network Center**, enter the followin
 | A | `127.0.0.1` | 5000 | `127.0.0.1` | 5001 |
 | B | `127.0.0.1` | 5001 | `127.0.0.1` | 5000 |
 
-<img src="docs/images/network-center-dark.png" alt="Network Center in a dark palette with connection settings, a two-way conversation showing the Huffman bits of each message, transfer progress and the received archive panel." width="100%">
-
 **Send a message.** Type in the **Message** field and press Enter. The text is Huffman coded, sent as a binary archive, then verified and decoded by the other station. Each entry shows its size before and after coding and its first bits.
 
 **Send a file.** Open or encode an archive in each window and choose **Send File**. Both transfers can run simultaneously. A successful send means the other station verified the archive. On receipt, choose **Inspect**, **Save .huf**, or **Save decoded payload**. Save anything you need before the next received archive replaces it.
