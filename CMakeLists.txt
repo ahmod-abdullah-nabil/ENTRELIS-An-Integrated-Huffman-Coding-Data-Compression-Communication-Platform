@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(ENTRELIS VERSION 0.1.0 LANGUAGES CXX)
+project(ENTRELIS VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,6 +11,9 @@ endif()
 
 add_subdirectory(src/core)
 add_subdirectory(src/format)
+
+add_executable(entrelis_benchmark app/benchmark.cpp)
+target_link_libraries(entrelis_benchmark PRIVATE entrelis_core)
 
 add_executable(entrelis_cli app/cli.cpp)
 target_link_libraries(entrelis_cli PRIVATE entrelis_format)
@@ -43,6 +46,7 @@ if(ENTRELIS_BUILD_GUI)
 
     qt_add_executable(entrelis WIN32 app/main.cpp)
     qt_add_library(entrelis_station STATIC
+        src/application/services/HuffmanLab.cpp
         src/application/services/Inspection.cpp
         src/application/services/StationFiles.cpp
     )
@@ -53,6 +57,8 @@ if(ENTRELIS_BUILD_GUI)
         src/ui/MainWindow.hpp
         src/ui/pages/DecoderPage.cpp
         src/ui/pages/DecoderPage.hpp
+        src/ui/pages/LabPage.cpp
+        src/ui/pages/LabPage.hpp
         src/ui/pages/SettingsPage.cpp
         src/ui/pages/SettingsPage.hpp
         src/ui/pages/StudioPage.cpp

@@ -8,12 +8,15 @@
 
 namespace entrelis::ui {
 
+QString shortSymbol(unsigned symbol);
+QString codeword(const core::CanonicalCode& code);
+
 class CompressionAnalysis final : public QWidget
 {
     Q_OBJECT
 
 public:
-    enum class View { Frequencies, Tree, Codes };
+    enum class View { Frequencies, Tree, Codes, LessonTree, PlaygroundTree };
 
     explicit CompressionAnalysis(QWidget* parent, View view, bool compact = false);
     void setReport(format::CompressionSnapshot report);

@@ -47,13 +47,23 @@ Leaf nodes use rounded capsules and internal nodes use circles. The workflow sho
 | Bit Inspector | Inspect the source preview, MSB-first bits, padding count and a hexadecimal dump of the header and payload. Export the code table as a `.tbl` file. |
 | Analytics | Sort byte counts, compare measured frequencies, and see entropy, average and maximum code lengths, and payload versus archive sizes. Before encoding, sizes are projections from the actual code lengths. |
 | Codebook | Filter and sort the canonical codewords, lengths, and contributed bit counts. |
-| Huffman Lab | Pan, zoom, fit and inspect the canonical tree. Left and right edges match the encoded 0 and 1 bits. Selecting a leaf reveals its codeword. |
+| Huffman Lab | Inspect the stored tree, replay the priority queue merges or experiment with text and bits in a separate playground. |
 | Network Center | Start a listener, set the peer address and add an optional shared password. Exchange typed messages, or send a complete `.huf` and inspect or save a verified archive and its recovered bytes. The NRZ trace visualizes payload bits. Byte progress comes from the sockets. |
 | Settings | Change appearance, startup, folder suggestions, automatic analysis, station identity, logging, peer memory and keyboard shortcuts. Preferences persist locally. |
 
 On shorter windows the studio reduces spacing, adjusts the hex column count and prioritizes the tree and transfer controls. The separate Transmission Statistics panel appears when the studio has at least 1050 by 620 logical pixels. The receiver counts successful archive verifications. The sender counts positive acknowledgments and shows archive bytes per elapsed second in KiB/s, including verification time. Reset clears these session counters. Network Center retains transfer progress and the last outcome in compact layouts.
 
 Open File and file drops recognize `.huf` archives by extension. Open Archive can also select an archive with a different extension. The station verifies its contents and displays the original byte counts and stored codebook. A `.huf` embeds the code lengths and original CRC32 and always pads the final byte with zeros. The optional `.tbl` inspection export is tab-separated. Local decode and received decode save to a new file. Reset clears the workspace and stops its listener without deleting files saved by the user. **Activity Log** opens the event panel. **Hide log** reclaims vertical space without clearing events.
+
+## Huffman Lab
+
+**Tree explorer** displays the current codebook. Pan, zoom, fit or select a leaf. Left and right branches encode 0 and 1. Opening the tree from Decompression always selects this view.
+
+**Tree construction** replays the encoder using the current byte counts. The two smallest roots are highlighted. Dashed lines preview their parent. A single symbol needs no merges and receives code 0. After the final merge, the next step shows canonical assignment. If an imported archive uses different lengths, the view explains the difference and points to the stored tree.
+
+**Playground** accepts 512 bytes of UTF-8 text. Changing the text regenerates the codebook and bit stream. Editing the bits keeps the codebook fixed. The editor accepts up to 8,192 characters, ignores whitespace and reports invalid digits, missing branches and unfinished codes. Complete bytes remain visible. Invalid UTF-8 appears as hex. The pane divider remembers its position. Playground edits stay in memory and never replace the active archive.
+
+Both players support Previous, Play, Pause, Next, Replay, scrubbing and speeds from 0.5× to 4×. Leaving a view pauses playback.
 
 ## Messages
 

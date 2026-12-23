@@ -2,7 +2,7 @@
 
 **A Huffman codec you can see working.** Compress a file, follow each byte through the tree, and restore the original from a single `.huf` archive. Two stations can exchange messages and files at the same time over TCP, with optional encryption.
 
-[Install](#install-or-update-on-windows) · [Try the sample](#try-the-sample) · [Build from source](#build-from-source) · [Command line](#command-line) · [Connect two stations](#connect-two-stations) · [Technical guides](#technical-guides)
+[Watch the 39-second demo](docs/media/entrelis-demo.mp4) · [Install](#install-or-update-on-windows) · [Huffman Lab](#huffman-lab) · [Benchmarks](docs/benchmarks.md) · [Build](#build-from-source) · [CLI](#command-line) · [Connect two stations](#connect-two-stations) · [Guides](#technical-guides)
 
 <img src="docs/images/studio-dark.png" alt="ENTRELIS Compression Studio showing the six-symbol sample, canonical Huffman tree, frequency and code tables, packed bits, and archive bytes." width="100%">
 
@@ -40,6 +40,14 @@ For an in-app guide, open the **☰** menu beside the theme switch and select **
 **Make room for a panel.** Drag the short bars between panels or along the sidebar. For example, move the dividers on either side of the Huffman tree outward to see more branches. Drag the edges of table headings to adjust columns. ENTRELIS remembers your sizes on this computer. Double-click a divider to restore its group or choose **☰ → Reset panel sizes** to restore the whole layout and column widths.
 
 <img src="docs/images/resized-studio.png" alt="Compression Studio in dark mode with a wider Huffman tree and taller bit stream and hex previews after dragging the panel dividers." width="100%">
+
+### Huffman Lab
+
+Open **Tree construction** and press **Play**. Each step combines the two highlighted counts. The final merge gives the code lengths. Advance once more to see the canonical tree that assigns the actual bits. Use the slider to revisit a step or click the speed button to cycle through ½×, 1×, 2× and 4×.
+
+In **Playground**, type `ABBA`. The bits are `0110`. Replace them with `101` and the same codebook decodes them as `BAB`. Select **Reset bits**, then **Next** to see each byte highlighted in the text, bit stream, tree and decoded output. This exercise runs in memory and leaves the open file untouched.
+
+<img src="docs/images/playground-dark.png" alt="The second byte in ABRACADABRA is B. Its highlighted path goes right, right, left to encode 110." width="100%">
 
 ### Restore a file directly
 
@@ -107,6 +115,10 @@ cmake -S . -B out/build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DENTRELIS_BUILD
 cmake --build out/build/cli
 ```
 
+### Measure codec performance
+
+Run `./out/build/cli/entrelis_benchmark` from the repository root after a Release build. The [benchmark report](docs/benchmarks.md) gives the hardware, timings and verification method. On the reference machine, the full Alice text encoded at 44.49 MiB/s and decoded at 46.08 MiB/s. The [complete archive](docs/results.md) saved 41.1% including the header.
+
 ### Tests and offline builds
 
 The Windows development preset enables tests. For the CLI build, add `-DBUILD_TESTING=ON` to its configure command, rebuild, then run `ctest --test-dir out/build/cli --output-on-failure`.
@@ -114,6 +126,8 @@ The Windows development preset enables tests. For the CLI build, add `-DBUILD_TE
 Test builds fetch GoogleTest v1.17.0 using Git on the first configure. To build offline, pass `-DFETCHCONTENT_SOURCE_DIR_GOOGLETEST="C:/path/to/googletest"` with a local copy of that version, or pass `-DBUILD_TESTING=OFF` to skip tests. The application itself runs offline.
 
 ### Package a Windows release
+
+The [GitHub Actions workflow](.github/workflows/ci.yml) tests the Qt-free build on Linux and the desktop build on Windows. Each Windows build produces a portable ZIP and SHA-256 checksum. Pushing a `v*` tag prepares a **draft** with the [release notes](docs/release-notes.md) and demo after both jobs succeed. Publication requires a separate review.
 
 Use the same x64 developer shell and Qt paths as the desktop build. Delete an earlier `out/ENTRELIS-Windows` folder first so that no old files remain in the package.
 

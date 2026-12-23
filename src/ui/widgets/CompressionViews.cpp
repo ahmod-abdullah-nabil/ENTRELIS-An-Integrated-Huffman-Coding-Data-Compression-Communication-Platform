@@ -36,6 +36,8 @@ QString text(const char* source)
     return QCoreApplication::translate("CompressionStudio", source);
 }
 
+} // namespace
+
 QString shortSymbol(unsigned symbol)
 {
     if (symbol == 32) { return text("SP"); }
@@ -46,7 +48,7 @@ QString shortSymbol(unsigned symbol)
     return QStringLiteral("x%1").arg(symbol, 2, 16, QLatin1Char('0')).toUpper();
 }
 
-QString symbolName(unsigned symbol)
+static QString symbolName(unsigned symbol)
 {
     const auto hex = QStringLiteral("0x%1").arg(symbol, 2, 16, QLatin1Char('0'));
     if (symbol == 32) { return text("%1 (space)").arg(hex); }
@@ -64,6 +66,8 @@ QString codeword(const core::CanonicalCode& code)
     for (const auto bit : code) { result += QLatin1Char(bit ? '1' : '0'); }
     return result;
 }
+
+namespace {
 
 class SymbolModel final : public QAbstractTableModel
 {
@@ -310,11 +314,12 @@ public:
 
     void selectSymbol(int symbol)
     {
+        if (symbol < 0) { scene()->clearSelection(); return; }
         for (auto* item : scene()->items()) {
             if (!item->data(2).isValid() || item->data(2).toInt() != symbol) { continue; }
             scene()->clearSelection();
             item->setSelected(true);
-            if (transform().m11() < 0.48) {
+            if (isVisible() && transform().m11() < 0.48) {
                 fitting_ = false;
                 resetTransform();
             }
@@ -482,7 +487,7 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
     setProperty("role", "card");
     setAttribute(Qt::WA_StyledBackground);
     const bool canonical = view == View::Codes;
-    const bool treeView = view == View::Tree;
+    const bool treeView = view != View::Frequencies && view != View::Codes;
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(compact ? QMargins(1, 1, 1, 6) : QMargins(15, 12, 15, 12));
     layout->setSpacing(compact ? 0 : 9);
@@ -598,7 +603,8 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
     } else {
         auto* treePage = this;
         auto* tree = new TreeView(treePage);
-        tree->setObjectName(compact ? "studioTree" : "labTree");
+        tree->setObjectName(view == View::PlaygroundTree ? "playgroundTree" :
+            view == View::LessonTree ? "lessonTree" : compact ? "studioTree" : "labTree");
         tree->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
         auto* details = new QLabel(treePage);
         const auto addTool = [&](const QString& caption, const QString& name, auto action) {
@@ -623,7 +629,7 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
         auto* zoomIn = addTool(compact ? tr("+") : tr("Zoom in"), tr("Zoom in"), [tree] { tree->zoom(1.2); });
         auto* fit = addTool(compact ? QString{} : tr("Fit tree"), tr("Fit tree"), [tree] { tree->fit(); });
         if (compact) {
-            fit->setObjectName("fitTree");
+            fit->setObjectName(view == View::Tree ? "fitTree" : "fitLabTree");
             fit->setProperty("inverted", true);
             decorate(fit, Glyph::Fit);
         }

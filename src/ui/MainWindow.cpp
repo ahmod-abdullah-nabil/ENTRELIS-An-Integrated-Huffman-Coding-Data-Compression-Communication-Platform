@@ -5,6 +5,7 @@
 #include "networking/security/SessionCipher.hpp"
 #include "networking/transfer/ArchiveLink.hpp"
 #include "pages/DecoderPage.hpp"
+#include "pages/LabPage.hpp"
 #include "pages/SettingsPage.hpp"
 #include "pages/StudioPage.hpp"
 #include "persistence/settings/Preferences.hpp"
@@ -292,7 +293,8 @@ private:
     SettingsPage* settings_{};
     QPushButton* theme_{};
     QPlainTextEdit* hex_{};
-    std::array<CompressionAnalysis*, 3> analyses_{};
+    std::array<CompressionAnalysis*, 2> analyses_{};
+    LabPage* lab_{};
     format::CompressionSnapshot rendered_;
     QLabel* stationBadge_{};
     QLabel* sourceLabel_{};
@@ -434,7 +436,7 @@ Station::Station(MainWindow& window) : QWidget(&window)
     const std::array titles{tr("Compression Studio"), tr("Analytics"), tr("Codebook"),
         tr("Huffman Lab"), tr("Network Center"), tr("Bit Inspector"), tr("Overview"), tr("Settings"), tr("Decompression")};
     const std::array subtitles{tr("Lossless encoding and two-way transfer"), tr("Byte frequencies and compression"),
-        tr("Canonical codes and bit counts"), tr("Explore the canonical Huffman tree"),
+        tr("Canonical codes and bit counts"), tr("Build a tree and trace individual bytes"),
         tr("Two-way messages and archives over TCP"), tr("Source, packed bits and archive bytes"),
         tr("Session summary and file actions"), tr("Personalize this station"), tr("Restore the original bytes from a Huffman archive")};
     const std::array glyphs{Glyph::Layers, Glyph::Bars, Glyph::Table, Glyph::Tree, Glyph::Network, Glyph::Bits,
@@ -541,7 +543,14 @@ Station::Station(MainWindow& window) : QWidget(&window)
     restoreLayout->addWidget(decoder_);
     connect(decoder_, &DecoderPage::chooseArchive, this, [this] { openArchive(); });
     connect(decoder_, &DecoderPage::saveFile, this, [this] { decode(false); });
-    connect(decoder_, &DecoderPage::inspectTree, this, [this] { pages_->setCurrentIndex(3); });
+    auto* labLayout = new QVBoxLayout(pages_->widget(3));
+    labLayout->setContentsMargins(18, 14, 18, 14);
+    lab_ = new LabPage;
+    labLayout->addWidget(lab_);
+    connect(decoder_, &DecoderPage::inspectTree, this, [this] {
+        lab_->showExplorer();
+        pages_->setCurrentIndex(3);
+    });
     buildWorkspace(pages_->widget(5));
     buildOverview(pages_->widget(6));
     QList<QAction*> shortcuts;
@@ -561,12 +570,12 @@ Station::Station(MainWindow& window) : QWidget(&window)
     connect(verbose_, &QCheckBox::toggled, settings_, &SettingsPage::setVerbose);
     connect(settings_, &SettingsPage::logLimitChanged, this, &Station::showLog);
     connect(settings_, &SettingsPage::stationNameChanged, this, &Station::updateIdentity);
-    for (int i = 0; i < 3; ++i) {
+    for (int i = 0; i < int(analyses_.size()); ++i) {
         auto* layout = new QVBoxLayout(pages_->widget(i + 1));
         layout->setContentsMargins(18, 14, 18, 14);
         layout->setSpacing(12);
         using View = CompressionAnalysis::View;
-        constexpr std::array views{View::Frequencies, View::Codes, View::Tree};
+        constexpr std::array views{View::Frequencies, View::Codes};
         analyses_[i] = new CompressionAnalysis(pages_->widget(i + 1), views[i]);
         if (i == 0) {
             auto* columns = new PanelSplitter(Qt::Horizontal, "analyticsColumns", {750, 250});
@@ -682,6 +691,7 @@ void Station::applyTheme()
     if (changed) {
         studio_->refreshTheme();
         for (auto* view : analyses_) { view->refreshTheme(); }
+        lab_->refreshTheme();
     }
 }
 
@@ -1105,6 +1115,7 @@ void Station::update()
         .arg(report_->uniqueSymbols()).arg(bitCount) : tr("Huffman  ·  lossless"));
     if (report_ != rendered_) {
         for (auto* analysis : analyses_) { analysis->setReport(report_); }
+        lab_->setReport(report_);
         rendered_ = report_;
     }
     if (report_) {

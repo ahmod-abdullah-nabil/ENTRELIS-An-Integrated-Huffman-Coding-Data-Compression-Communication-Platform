@@ -1,18 +1,21 @@
 # Architecture
 
-ENTRELIS has two entry points. The desktop composes a Qt Widgets station with file services and a TCP link. The CLI calls the same file format library directly. A build with `ENTRELIS_BUILD_GUI=OFF` needs only the first three targets below.
+The desktop composes a Qt Widgets station with file services and a TCP link. The CLI calls the same file format library directly. A build with `ENTRELIS_BUILD_GUI=OFF` includes the core, format library, CLI and benchmark.
 
 | CMake target | Source | Responsibility |
 | --- | --- | --- |
 | `entrelis_core` | [src/core](../src/core) | Byte frequencies, construction trees, canonical codes, bit streams, and compression statistics. Standard C++20 only. |
 | `entrelis_format` | [src/format](../src/format) | Stream files through the codec, read and validate headers and stored filenames, check CRC32, and publish completed files. Depends on the core. |
 | `entrelis_cli` | [app/cli.cpp](../app/cli.cpp) | Parse Unicode command arguments, run file operations, and print reports and comparisons. Links to the format library. |
+| `entrelis_benchmark` | [app/benchmark.cpp](../app/benchmark.cpp) | Measure and verify repeated in-memory round trips using only the core. |
 | `entrelis_station` | [src/application/services](../src/application/services) | Prepare samples, encode typed messages, inspect canonical codes, manage temporary recovery files, and expose verified results. Uses Qt Core and the format library. |
 | `entrelis_transfer` | [src/networking](../src/networking) | Handle TCP framing, socket progress, acknowledgments, and deadlines with Qt Network. Encrypt transfers with Windows CNG when a password is set. The transport treats archive contents as opaque bytes. |
 | `entrelis_ui` | [src/ui](../src/ui) | Coordinate the session, dispatch work with Qt Concurrent, and render the station, previews, tables, and tree with Qt Widgets. |
 | `entrelis` | [app/main.cpp](../app/main.cpp) | Configure the application, create the main window, and run the Qt event loop. |
 
 ## Data flow
+
+- **Teach the codec.** [HuffmanLab](../src/application/services/HuffmanLab.cpp) reads the core builder's nodes in creation order and reconstructs the queue from their removal order. Playback retains indices into a snapshot. The independent playground expands the real packed payload and walks the canonical tree to recover edited input of unknown output length. The archive decoder still requires declared sizes, valid padding and a matching CRC32.
 
 - **Analyze and encode.** The station asks the application service for a compression report. Analysis leaves the destination unset. Encoding streams the source into a new archive. Studio and the analysis views share an immutable report and draw the canonical tree that matches the emitted codes.
 - **Open and restore.** The application service decodes the archive into private temporary storage. Successful verification makes the recovered bytes and codebook available to the station. Saving copies the full verified result to a new destination. The preview is limited to 4 KiB.

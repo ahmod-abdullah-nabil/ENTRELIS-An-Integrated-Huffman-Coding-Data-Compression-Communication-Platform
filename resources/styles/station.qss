@@ -94,6 +94,13 @@ QPushButton {
 QPushButton:hover { background: @hover; border-color: @accent; }
 QPushButton:pressed { background: @stroke; }
 QPushButton:checked { background: @selected; color: @accent; }
+QPushButton[role="labTab"]:checked { color: @accent; background: @selected; border-color: @accent; }
+QPlainTextEdit#labBits, QPlainTextEdit#labText, QPlainTextEdit#labOutput { font-size: 17px; padding: 9px; }
+QPlainTextEdit#labBits { background: @stream; color: @accent; }
+QWidget#huffmanLab QSlider::groove:horizontal { height: 5px; background: @stroke; border-radius: 2px; }
+QWidget#huffmanLab QSlider::sub-page:horizontal { background: @accent; border-radius: 2px; }
+QWidget#huffmanLab QSlider::handle:horizontal { width: 15px; margin: -6px 0; background: @accent; border: 1px solid @surface; border-radius: 8px; }
+QWidget#huffmanLab QSlider:focus { border: 1px solid @rim; border-radius: 5px; }
 QPushButton[role="stationNav"] {
     font-size: 15px; background: transparent; color: #f5faf5; border: 1px solid transparent;
     min-height: 42px; padding: 0px 11px; border-radius: 11px; text-align: left; font-weight: 500;
@@ -139,7 +146,7 @@ QLabel[role="verified"] { font-size: 13px; font-weight: 700; color: white; backg
 QPushButton#stationMenu::menu-indicator { width: 0px; }
 QPushButton#stationMenu { padding: 7px 10px; }
 QPushButton#stationMenu:open { background: @selected; border-color: @accent; }
-QPushButton[role="mini"]#fitTree { padding: 0; }
+QPushButton[role="mini"]#fitTree, QPushButton[role="mini"]#fitLabTree { padding: 0; }
 QLabel#railStatus { color: #d0efa9; }
 QWidget[role="machine"] { background: @tint; border: 1px solid @rule; border-radius: 9px; }
 QLabel#direction { font-size: 22px; }

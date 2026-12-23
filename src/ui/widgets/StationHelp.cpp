@@ -122,7 +122,7 @@ void showWalkthrough(QWidget* station, QButtonGroup* navigation)
             tr("Already have a .huf file? Select Decompress on the left."), navigation->button(0)},
         Step{tr("Build the tree"), Glyph::Tree, tr("Read a Huffman code"),
             tr("Choose Build Tree in Compression Studio. Select a row in the code table to trace that byte from the root to its leaf."),
-            tr("Read a left branch as 0 and a right branch as 1. Huffman Lab lets you zoom in on larger trees."), navigation->button(3)},
+            tr("In Huffman Lab, use Tree construction to replay the merges. Try Playground to edit bits and trace each decoded byte. In the canonical tree, left is 0 and right is 1."), navigation->button(3)},
         Step{tr("Encode"), Glyph::Encode, tr("Save a binary archive"),
             tr("Choose Encode and save a new .huf file. The archive includes the code lengths, packed bits and a CRC32 checksum."),
             tr("Check the full archive size in Overview. The header can make a short file larger even when the payload shrinks."), navigation->button(0)},

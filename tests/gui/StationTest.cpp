@@ -1,6 +1,8 @@
 #include "ui/MainWindow.hpp"
 #include "ui/themes/StudioStyle.hpp"
 #include "application/services/StationFiles.hpp"
+#include "application/services/HuffmanLab.hpp"
+#include "core/coding/HuffmanDecoder.hpp"
 
 #include <QAction>
 #include <QButtonGroup>
@@ -23,6 +25,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QSettings>
+#include <QSlider>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -30,6 +33,7 @@
 #include <QTemporaryDir>
 #include <QTextEdit>
 #include <QTimer>
+#include <QVariantAnimation>
 #include <QtTest>
 
 using entrelis::ui::MainWindow;
@@ -135,6 +139,9 @@ private slots:
         qApp->setAttribute(Qt::AA_DontUseNativeDialogs);
     }
     void renderStudio();
+    void labFollowsTheCodec();
+    void labPlaybackAndBitEditing();
+    void renderDemo();
     void resizesStudioAndRestoresOnlyTheLayout();
     void resizesOtherWorkspacesAndLog();
     void resizesSymbolColumnsWithoutLosingSortOrAutomaticWidths();
@@ -444,6 +451,190 @@ void StationTest::opensStationMenuAndFollowsWalkthrough()
         QCOMPARE(pages->currentIndex(), 8);
         window.findChild<QPushButton*>("toggleTheme")->click();
     }
+}
+
+void StationTest::labFollowsTheCodec()
+{
+    using namespace entrelis;
+    core::FrequencyTable counts{};
+    QVERIFY(application::buildLesson(counts).queue(0).empty());
+    counts[0] = 1;
+    QCOMPARE(application::buildLesson(counts).canonical->codes[0], core::CanonicalCode{0});
+    counts.fill(1);
+    const auto lesson = application::buildLesson(counts);
+    QCOMPARE(lesson.leaves, 256u);
+    for (std::size_t step = 0; step < 256; ++step) {
+        const auto queue = lesson.queue(step);
+        QCOMPARE(queue.size(), 256 - step);
+        std::uint64_t sum = 0, previous = 0;
+        for (const auto id : queue) {
+            const auto frequency = lesson.nodes[id].frequency;
+            QVERIFY(frequency >= previous);
+            previous = frequency;
+            sum += frequency;
+        }
+        QCOMPARE(sum, 256u);
+        if (queue.size() > 1) {
+            const auto& parent = lesson.nodes[256 + step];
+            QCOMPARE(*parent.left, queue[0]);
+            QCOMPARE(*parent.right, queue[1]);
+        }
+        QCOMPARE(lesson.canonical->codes[step].size(), 8u);
+    }
+
+    for (const auto& text : {QString{}, QString("AAAA"), QString("ABRACADABRA"),
+             QString::fromUtf8("雪🍃\0é\n", 11), QString(512, 'X')}) {
+        const auto input = application::encodePlayground(text);
+        const auto& r = *input.report;
+        const auto output = application::decodePlayground(r, input.bits);
+        QVERIFY(output.error.isEmpty());
+        QCOMPARE(output.bytes, text.toUtf8());
+        QCOMPARE(output.ranges.size(), std::size_t(output.bytes.size()));
+        const auto decoded = core::HuffmanDecoder::decode(r.payloadPreview, r.header().codeLengths,
+            r.payloadBits, r.originalSize);
+        QCOMPARE(QByteArray(reinterpret_cast<const char*>(decoded.data()), qsizetype(decoded.size())), output.bytes);
+        QCOMPARE(application::buildLesson(r.frequencies).canonical->codes, r.codes);
+    }
+    const auto input = application::encodePlayground("ABRACADABRA");
+    QVERIFY(!application::decodePlayground(*input.report, u"1").error.isEmpty());
+    QVERIFY(!application::decodePlayground(*input.report, QString(8193, '0')).error.isEmpty());
+    QVERIFY_EXCEPTION_THROWN(application::encodePlayground(QString(257, QChar(0xE9))), std::length_error);
+}
+
+void StationTest::labPlaybackAndBitEditing()
+{
+    MainWindow window;
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(1040, 690);
+    window.show();
+    const auto button = [&](const char* name) { return window.findChild<QPushButton*>(name); };
+    button("nav3")->click();
+    button("labConstruction")->click();
+    auto* position = window.findChild<QSlider*>("mergePosition");
+    QCOMPARE(position->maximum(), 6);
+    button("mergeSpeed")->click();
+    button("mergeSpeed")->click();
+    button("mergePlay")->click();
+    QTRY_VERIFY(position->value() > 0);
+    button("mergePlay")->click();
+    QCOMPARE(button("mergePlay")->text(), "Play");
+    const auto paused = position->value();
+    QTest::qWait(350);
+    QCOMPARE(position->value(), paused);
+    button("mergePrevious")->click();
+    QCOMPARE(position->value(), paused - 1);
+    button("mergeNext")->click();
+    QCOMPARE(position->value(), paused);
+    position->setValue(3);
+    QTest::qWait(300);
+    capturePopup(&window, "merge-small");
+    position->setValue(6);
+    QVERIFY(window.findChild<QGraphicsView*>("lessonTree")->isVisible());
+    button("mergePlay")->click();
+    QCOMPARE(position->value(), 0);
+    button("labPlayground")->click();
+    QTest::qWait(350);
+    QCOMPARE(position->value(), 0);
+    auto* input = window.findChild<QPlainTextEdit*>("labText");
+    auto* bits = window.findChild<QPlainTextEdit*>("labBits");
+    auto* output = window.findChild<QPlainTextEdit*>("labOutput");
+    auto* status = window.findChild<QLabel*>("labStatus");
+    const auto hasError = [&] { return status->property("error").toBool(); };
+    QCOMPARE(output->toPlainText(), "ABRACADABRA");
+    button("byteNext")->click();
+    QCOMPARE(input->extraSelections().first().cursor.selectedText(), "B");
+    QCOMPARE(output->extraSelections().first().cursor.selectedText(), "B");
+    QCOMPARE(bits->extraSelections().first().cursor.selectedText(), "110");
+    QCOMPARE(window.findChild<QGraphicsView*>("playgroundTree")->scene()->selectedItems().first()->data(2).toInt(), 'B');
+    capturePopup(&window, "playground-small");
+    input->setPlainText("ABBA");
+    QCOMPARE(bits->toPlainText(), "0110");
+    bits->setPlainText("1 0\n1");
+    QCOMPARE(output->toPlainText(), "BAB");
+    QVERIFY(!hasError());
+    bits->setPlainText("01R");
+    QVERIFY(hasError());
+    button("resetBits")->click();
+    QCOMPARE(output->toPlainText(), "ABBA");
+    QVERIFY(!hasError());
+    input->setPlainText("XXX");
+    QCOMPARE(bits->toPlainText(), "000");
+    bits->setPlainText("1");
+    QVERIFY(hasError());
+    input->setPlainText(QString(513, 'x'));
+    QVERIFY(hasError());
+    QVERIFY(output->toPlainText().isEmpty());
+    input->clear();
+    QVERIFY(!hasError());
+    input->setPlainText("🎨");
+    QCOMPARE(output->toPlainText(), "🎨");
+    button("byteNext")->click();
+    QCOMPARE(output->extraSelections().first().cursor.selectedText(), "🎨");
+    button("labExplorer")->click();
+    QVERIFY(window.findChild<QGraphicsView*>("labTree")->isVisible());
+    QVERIFY(window.findChild<QLabel*>("archiveChange")->text().contains("62.17%"));
+}
+
+void StationTest::renderDemo()
+{
+    const auto folder = qEnvironmentVariable("ENTRELIS_DEMO");
+    if (folder.isEmpty()) { return; }
+    MainWindow window;
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(1440, 874);
+    window.show();
+    const auto click = [&](const char* name) { window.findChild<QPushButton*>(name)->click(); };
+    const auto capture = [&](const QString& name, int delay = 90) {
+        QTest::qWait(delay);
+        QVERIFY(window.grab().save(folder + "/" + name + ".png"));
+    };
+    if (!window.property("stationDark").toBool()) { click("toggleTheme"); }
+    capture("studio");
+    click("nav3");
+    click("labConstruction");
+    capture("merge0");
+    for (int i = 1; i <= 6; ++i) {
+        click("mergeNext");
+        if (i <= 5) {
+            auto* rise = window.findChild<QVariantAnimation*>("mergeRise");
+            rise->pause();
+            for (int frame = 0; frame < 6; ++frame) {
+                rise->setCurrentTime(frame * 42);
+                capture(QString("rise%1-%2").arg(i).arg(frame), 1);
+            }
+            rise->stop();
+        }
+        capture(QString("merge%1").arg(i));
+    }
+    click("labPlayground");
+    auto* input = window.findChild<QPlainTextEdit*>("labText");
+    input->clear();
+    capture("empty");
+    for (const auto& letter : QString("ABRACADABRA")) {
+        input->insertPlainText(letter);
+        capture(QString("text%1").arg(input->toPlainText().size()));
+    }
+    for (int i = 1; i <= 6; ++i) {
+        click("byteNext");
+        capture(QString("byte%1").arg(i));
+    }
+    auto* bits = window.findChild<QPlainTextEdit*>("labBits");
+    bits->setPlainText(bits->toPlainText() + "1");
+    capture("incomplete");
+    click("resetBits");
+    capture("reset");
+    click("toggleTheme");
+    click("byteNext");
+    capture("light");
+    dropArchive(window, QFINDTESTDATA("../../examples/output/station-letter.huf"));
+    QTRY_VERIFY(window.findChild<QPushButton*>("saveRestored")->isEnabled());
+    capture("restored");
+    click("nav3");
+    click("labExplorer");
+    capture("explorer");
+    click("labConstruction");
+    window.findChild<QSlider*>("mergePosition")->setValue(22);
+    capture("large", 350);
 }
 
 void StationTest::renderStudio()

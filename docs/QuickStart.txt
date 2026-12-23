@@ -4,6 +4,14 @@ Open bin\entrelis.exe on Windows x64. Keep bin and plugins together.
 If the Microsoft Visual C++ runtime is missing, the x64 redistributable
 is included in bin.
 
+Explore the codec
+-----------------
+1. In Huffman Lab, open Tree construction and select Play. The highlighted
+   pair has the two smallest counts. The last step shows the actual codes.
+2. Open Playground and type ABBA. The encoded bits are 0110.
+3. Replace those bits with 101 to decode BAB. Select Reset bits, then use
+   Next to trace one byte at a time. This exercise leaves your file alone.
+
 Restore an existing archive
 ---------------------------
 1. Drop examples\station-letter.huf into the window or select

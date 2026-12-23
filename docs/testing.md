@@ -1,5 +1,9 @@
 # Testing strategy
 
+The [CI workflow](../.github/workflows/ci.yml) builds the Qt-free codec and CLI on Linux and the full Qt station on Windows. Timing results are informational. Round-trip mismatches fail the job. The Windows job packages the tested build, and a version tag can stage a draft release after both test jobs pass.
+
+Huffman Lab tests check the real queue order, including ties and all 256 byte values, compare the editable decoder with the core on packed inputs, and exercise pause, replay, Unicode highlighting, invalid edits and reset. Set `ENTRELIS_DEMO` to an existing capture directory and run `entrelis_shell_tests renderDemo` on Windows to record the UI frames used by the [demo](media/entrelis-demo.mp4). The test uses isolated preferences and bundled examples.
+
 | Suite | Coverage |
 | --- | --- |
 | `unit` | Frequency counts, deterministic lengths, canonical tables, bit boundaries, and statistics |

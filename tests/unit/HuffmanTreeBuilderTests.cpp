@@ -1,7 +1,23 @@
 #include "core/tree/HuffmanTreeBuilder.hpp"
 #include <gtest/gtest.h>
+#include <stdexcept>
 
 using namespace entrelis::core;
+
+TEST(HuffmanTreeBuilder, ExposesTheActualMergeOrderWithoutChangingOwnership)
+{
+    FrequencyTable counts{};
+    counts[0] = counts[1] = 1;
+    counts[255] = 2;
+    const auto tree = HuffmanTreeBuilder::build(counts);
+    ASSERT_EQ(tree.nodeCount(), 5u);
+    EXPECT_EQ(tree.nodeAt(3).left, &tree.nodeAt(0));
+    EXPECT_EQ(tree.nodeAt(3).right, &tree.nodeAt(1));
+    EXPECT_EQ(tree.root(), &tree.nodeAt(4));
+    EXPECT_EQ(tree.root()->left, &tree.nodeAt(3));
+    EXPECT_EQ(tree.root()->right, &tree.nodeAt(2));
+    EXPECT_THROW(tree.nodeAt(5), std::out_of_range);
+}
 
 TEST(HuffmanTreeBuilder, BreaksLeafAndSubtreeTiesByMinimumSymbol)
 {
