@@ -3,6 +3,7 @@
 #include "application/services/Inspection.hpp"
 #include "ui/themes/StudioStyle.hpp"
 #include "ui/widgets/CompressionViews.hpp"
+#include "ui/widgets/PanelSplitter.hpp"
 #include "ui/widgets/StudioArtwork.hpp"
 
 #include <QFileInfo>
@@ -196,19 +197,16 @@ StudioPage::StudioPage(QWidget* parent) : QWidget(parent)
     }
     layout->addWidget(sequence);
 
+    rows_ = new PanelSplitter(Qt::Vertical, "studioPanels", {570, 195, 235});
+    layout->addWidget(rows_, 1);
+    auto* data = new PanelSplitter(Qt::Horizontal, "studioData", {2500, 4100, 3400});
+    rows_->addWidget(data);
     // Both tables share a header baseline and the same available row height.
-    auto* data = new QGridLayout;
-    data->setObjectName("studioData");
-    data->setSpacing(11);
-    data->setColumnStretch(0, 25);
-    data->setColumnStretch(1, 41);
-    data->setColumnStretch(2, 34);
-    data->setRowStretch(1, 38);
-    data->setRowStretch(2, 19);
-    data->setRowStretch(3, 23);
-    layout->addLayout(data, 1);
+    fileColumn_ = new PanelSplitter(Qt::Vertical, "studioSummary", {1, 1});
+    reportColumn_ = new PanelSplitter(Qt::Vertical, "studioSummary", {1, 1});
+    fileColumn_->alignWith(reportColumn_);
     auto* file = panel(tr("File Information"), Glyph::File);
-    data->addWidget(file->parentWidget(), 0, 0);
+    fileColumn_->addWidget(file->parentWidget());
     auto* fileRow = new QHBoxLayout;
     file->addLayout(fileRow);
     fileRow->setSpacing(12);
@@ -235,11 +233,14 @@ StudioPage::StudioPage(QWidget* parent) : QWidget(parent)
         connect(table, &CompressionAnalysis::symbolPicked, analyses_[1], &CompressionAnalysis::traceSymbol);
         table->setToolTip(tr("Select a byte to trace its code through the tree."));
     }
-    data->addWidget(analyses_[0], 1, 0);
-    data->addWidget(analyses_[1], 0, 1, 2, 1);
-    data->addWidget(analyses_[2], 1, 2);
+    fileColumn_->addWidget(analyses_[0]);
+    data->addWidget(fileColumn_);
+    data->addWidget(analyses_[1]);
+    data->addWidget(reportColumn_);
     auto* report = panel(tr("Compression Report"), Glyph::Bars);
-    data->addWidget(report->parentWidget(), 0, 2);
+    reportColumn_->addWidget(report->parentWidget());
+    reportColumn_->addWidget(analyses_[2]);
+    for (auto* column : {fileColumn_, reportColumn_}) { column->setStretchFactor(1, 1); }
     report->setObjectName("reportBody");
     auto* grid = new QGridLayout;
     grid->setObjectName("metricsGrid");
@@ -260,17 +261,16 @@ StudioPage::StudioPage(QWidget* parent) : QWidget(parent)
         grid->addWidget(metrics_[i], i % 3, col + 1, Qt::AlignRight);
     }
     report->addLayout(grid);
-    auto* streams = new QHBoxLayout;
-    streams->setSpacing(11);
-    data->addLayout(streams, 2, 0, 1, 3);
+    auto* streams = new PanelSplitter(Qt::Horizontal, "studioStreams", {460, 540});
+    rows_->addWidget(streams);
     bitCount_ = label({}, "small");
     auto* stream = panel(tr("Encoded Bit Stream"), Glyph::Bits, bitCount_);
     stream->setObjectName("streamBody");
-    streams->addWidget(stream->parentWidget(), 46);
+    streams->addWidget(stream->parentWidget());
     bits_ = preview(*stream, "studioBits", tr("Encode to see the packed bits."));
     archiveSize_ = label({}, "small");
     auto* dump = panel(tr("Hex View  ·  .huf"), Glyph::File, archiveSize_);
-    streams->addWidget(dump->parentWidget(), 54);
+    streams->addWidget(dump->parentWidget());
     dump->setContentsMargins(9, 3, 9, 5);
     dump->setSpacing(0);
     hexHeader_ = label({}, "hexHeader");
@@ -283,8 +283,9 @@ StudioPage::StudioPage(QWidget* parent) : QWidget(parent)
     connect(configure, &QPushButton::clicked, this, [this] { emit navigate(4); });
     auto* channel = panel(tr("Full-Duplex Communication"), Glyph::Duplex, configure);
     channel->setObjectName("channelBody");
-    channel_ = channel->parentWidget();
-    data->addWidget(channel_, 3, 0, 1, 2);
+    auto* transfer = new PanelSplitter(Qt::Horizontal, "studioTransfer", {660, 340});
+    rows_->addWidget(transfer);
+    transfer->addWidget(channel->parentWidget());
     auto* addresses = new QHBoxLayout;
     addresses->setSpacing(12);
     channel->addLayout(addresses, 1);
@@ -342,7 +343,7 @@ StudioPage::StudioPage(QWidget* parent) : QWidget(parent)
 
     auto* stats = panel(tr("Transmission Statistics"), Glyph::Bars);
     statistics_ = stats->parentWidget();
-    data->addWidget(statistics_, 3, 2);
+    transfer->addWidget(statistics_);
     auto* readings = new QGridLayout;
     readings->setVerticalSpacing(2);
     const std::array fields{tr("Verified sends"), tr("Verified receipts"), tr("Last send"), tr("Throughput")};
@@ -399,22 +400,25 @@ void StudioPage::updateLayout()
     auto* rows = findChild<QVBoxLayout*>("studioRows");
     rows->setContentsMargins(14, 0, 14, tight ? 6 : 12);
     rows->setSpacing(shortWindow ? 7 : 11);
-    auto* data = findChild<QGridLayout*>("studioData");
-    data->setVerticalSpacing(shortWindow ? 7 : 11);
+    for (auto* split : {rows_, fileColumn_, reportColumn_}) {
+        split->setHandleWidth(shortWindow ? 7 : 11);
+    }
+    rows_->setDefaults(shortWindow ? QList<int>{590, 190, 220} : QList<int>{570, 195, 235});
     findChild<QGridLayout*>("metricsGrid")->setVerticalSpacing(shortWindow ? 1 : 6);
     findChild<QVBoxLayout*>("reportBody")->setContentsMargins(12, shortWindow ? 2 : 7, 12, shortWindow ? 2 : 8);
     type_->setFixedSize(shortWindow ? QSize(42, 44) : QSize(60, 76));
-    const bool hideStats = !wide || shortWindow;
-    if (statistics_->isHidden() != hideStats) {
-        statistics_->setHidden(hideStats);
-        data->removeWidget(channel_);
-        data->addWidget(channel_, 3, 0, 1, hideStats ? 3 : 2);
-    }
+    statistics_->setVisible(wide && !shortWindow);
     checksum_->setVisible(!shortWindow);
     hexHeader_->setVisible(!shortWindow);
     const std::array full{tr("Entropy"), tr("Avg. length"), tr("Tree depth"), tr("Original"), tr("Payload"), tr("Payload saved")};
     const std::array shortForm{tr("Entropy"), tr("Average"), tr("Depth"), tr("Original"), tr("Payload"), tr("Saved")};
     for (int i = 0; i < 6; ++i) { captions_[i]->setText(wide ? full[i] : shortForm[i]); }
+    const int summaryHeight = std::max(fileColumn_->widget(0)->minimumSizeHint().height(),
+                                       reportColumn_->widget(0)->minimumSizeHint().height());
+    for (auto* column : {fileColumn_, reportColumn_}) {
+        column->widget(0)->setMinimumHeight(summaryHeight);
+        column->setDefaults({summaryHeight, 1});
+    }
     stages_[1]->setAccessibleName(tr("Build Huffman Tree"));
     treeStep_->setText(wide ? tr("Build Huffman Tree") : tr("Build Tree"));
 }

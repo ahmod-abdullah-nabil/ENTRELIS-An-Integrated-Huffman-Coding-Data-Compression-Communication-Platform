@@ -22,4 +22,6 @@ Only the UI thread updates widgets. Local preferences use [QSettings options](..
 
 ## Presentation
 
+[PanelSplitter](../src/ui/widgets/PanelSplitter.cpp) provides draggable, keyboard-accessible dividers. Paired Studio and Settings dividers share one size preference. The station stores each group separately under `layout/` when the user adjusts it. The symbol tables use interactive headers with independent width preferences. Resizing the window or switching pages does not save a new layout.
+
 [MainWindow.cpp](../src/ui/MainWindow.cpp) composes the navigation and shared actions. [Pages](../src/ui/pages) provide Compression Studio, Decompression, and Settings. The [shared widgets](../src/ui/widgets) draw the same tables and tree in Studio and the dedicated analysis views. [StudioStyle.cpp](../src/ui/themes/StudioStyle.cpp) applies the palette and [station stylesheet](../resources/styles/station.qss), adding [light theme rules](../resources/styles/light.qss) when selected. CMake embeds both stylesheets, the control icons and the foliage artwork in `entrelis_ui`.

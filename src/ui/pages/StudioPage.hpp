@@ -13,6 +13,7 @@ namespace entrelis::ui {
 
 class CompressionAnalysis;
 class ArchivePreview;
+class PanelSplitter;
 
 QString hexDump(const QByteArray& bytes, int width = 16);
 
@@ -42,7 +43,9 @@ private:
     int sentCount_{};
     int receivedCount_{};
     QWidget* statistics_{};
-    QWidget* channel_{};
+    PanelSplitter* rows_{};
+    PanelSplitter* fileColumn_{};
+    PanelSplitter* reportColumn_{};
     QLabel* checksum_{};
     QLabel* treeStep_{};
     QLabel* listener_{};

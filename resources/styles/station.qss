@@ -125,6 +125,8 @@ QTableView::item { padding: 0 2px; border-bottom: 1px solid @rule; }
 QTableView::item:hover:!selected { background: @ridge; }
 QHeaderView, QHeaderView::section { background: @tableHead; color: @muted; border: none; font-weight: 600; font-size: 13px; }
 QHeaderView::section { padding: 3px 1px; border-bottom: 1px solid @stroke; }
+QHeaderView::section:horizontal:!last { border-right: 1px solid @rim; }
+QHeaderView::section:horizontal:hover { background: @hover; color: @ink; }
 QProgressBar { border: none; border-radius: 5px; background: @stroke; text-align: center; color: @ink; }
 QProgressBar::chunk { background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #66c98d,stop:1 #32a876); border-radius: 5px; }
 QProgressBar[direction="receive"]::chunk { background: #69aedc; }

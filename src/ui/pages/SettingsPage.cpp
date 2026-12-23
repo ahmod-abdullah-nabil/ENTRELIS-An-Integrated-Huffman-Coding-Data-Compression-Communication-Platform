@@ -2,6 +2,7 @@
 
 #include "persistence/settings/Preferences.hpp"
 #include "ui/themes/StudioStyle.hpp"
+#include "ui/widgets/PanelSplitter.hpp"
 
 #include <QAction>
 #include <QButtonGroup>
@@ -10,7 +11,6 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QGridLayout>
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
@@ -72,7 +72,7 @@ QLabel* caption(const QString& text, const char* role = "muted")
     return label;
 }
 
-QVBoxLayout* section(QGridLayout& grid, int row, int column, Glyph glyph, const QString& title)
+QVBoxLayout* section(PanelSplitter& row, Glyph glyph, const QString& title)
 {
     auto* box = new QWidget;
     box->setProperty("role", "card");
@@ -94,7 +94,8 @@ QVBoxLayout* section(QGridLayout& grid, int row, int column, Glyph glyph, const 
     body->setContentsMargins(16, 12, 16, 12);
     body->setSpacing(8);
     frame->addLayout(body, 1);
-    grid.addWidget(box, row, column);
+    box->setMinimumWidth(row.count() == 0 ? 370 : 390);
+    row.addWidget(box);
     return body;
 }
 
@@ -142,15 +143,17 @@ SettingsPage::SettingsPage(const QList<QPair<int, QString>>& pages, const QList<
     content->setObjectName("preferencesBody");
     scroll->setWidget(content);
     layout->addWidget(scroll, 1);
-    auto* grid = new QGridLayout(content);
+    auto* grid = new QVBoxLayout(content);
     grid->setContentsMargins(0, 0, 0, 0);
-    grid->setSpacing(12);
-    for (int i = 0; i < 2; ++i) {
-        grid->setColumnStretch(i, 1);
-        grid->setRowStretch(i, 1);
-    }
+    auto* rows = new PanelSplitter(Qt::Vertical, "settingsRows", {500, 500});
+    grid->addWidget(rows);
+    auto* top = new PanelSplitter(Qt::Horizontal, "settingsColumns", {500, 500});
+    auto* bottom = new PanelSplitter(Qt::Horizontal, "settingsColumns", {500, 500});
+    top->alignWith(bottom);
+    rows->addWidget(top);
+    rows->addWidget(bottom);
 
-    auto* appearance = section(*grid, 0, 0, Glyph::Sun, tr("Appearance and startup"));
+    auto* appearance = section(*top, Glyph::Sun, tr("Appearance and startup"));
     auto* choices = new QHBoxLayout;
     appearance->addLayout(choices);
     auto* group = new QButtonGroup(this);
@@ -192,7 +195,7 @@ SettingsPage::SettingsPage(const QList<QPair<int, QString>>& pages, const QList<
     hint->setWordWrap(true);
     appearance->addWidget(hint);
 
-    auto* files = section(*grid, 0, 1, Glyph::Open, tr("Files and encoding"));
+    auto* files = section(*top, Glyph::Open, tr("Files and encoding"));
     const auto folder = [this, files](const QString& id, const QString& title, const QString& hint,
                                       preferences::Option<QString> option, bool output) {
         auto* row = new QHBoxLayout;
@@ -245,7 +248,7 @@ SettingsPage::SettingsPage(const QList<QPair<int, QString>>& pages, const QList<
     output_ = folder("outputFolder", tr("Save files to"), tr("Use the suggested location"), preferences::outputFolder, true);
     automatic_ = check(*files, "autoBuild", tr("Build the tree when a source file opens"), preferences::autoBuild);
 
-    auto* station = section(*grid, 1, 0, Glyph::Network, tr("Station and activity"));
+    auto* station = section(*bottom, Glyph::Network, tr("Station and activity"));
     name_ = new QLineEdit;
     name_->setObjectName("stationName");
     name_->setMaxLength(24);
@@ -279,7 +282,7 @@ SettingsPage::SettingsPage(const QList<QPair<int, QString>>& pages, const QList<
     verbose_ = check(*station, "verboseLog", tr("Log the bit count and CRC32 after encoding"), preferences::verboseLog);
     connect(verbose_, &QCheckBox::toggled, this, &SettingsPage::verboseChanged);
 
-    auto* keys = section(*grid, 1, 1, Glyph::Bits, tr("Keyboard shortcuts"));
+    auto* keys = section(*bottom, Glyph::Bits, tr("Keyboard shortcuts"));
     auto* message = caption({}, "small");
     message->setWordWrap(true);
     message->setObjectName("shortcutHint");

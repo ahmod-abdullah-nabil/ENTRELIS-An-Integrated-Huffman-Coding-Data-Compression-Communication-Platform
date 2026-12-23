@@ -12,6 +12,7 @@
 #include <QFileDialog>
 #include <QGraphicsItem>
 #include <QGraphicsView>
+#include <QHeaderView>
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QLineEdit>
@@ -23,6 +24,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QStackedWidget>
 #include <QTableView>
 #include <QTemporaryDir>
@@ -40,6 +42,22 @@ void capturePopup(QWidget* widget, const QString& name)
         QCoreApplication::processEvents();
         QVERIFY(widget->grab().save(folder + "/" + name + ".png"));
     }
+}
+
+void dragDivider(QSplitter* panels, int index, int distance)
+{
+    QVERIFY(panels && panels->isVisible());
+    auto* grip = panels->handle(index);
+    QVERIFY(grip && grip->isVisible());
+    const auto start = grip->rect().center();
+    const auto delta = panels->orientation() == Qt::Horizontal ? QPoint(distance, 0) : QPoint(0, distance);
+    const auto before = grip->pos();
+    QTest::mousePress(grip, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(grip, start + delta);
+    QTest::mouseRelease(grip, Qt::LeftButton, Qt::NoModifier, start);
+    QCoreApplication::processEvents();
+    QVERIFY2(grip->pos() != before, qPrintable(panels->objectName()));
+    for (int size : panels->sizes()) { QVERIFY(size > 0); }
 }
 
 void selectFile(QPushButton* button, const QString& path)
@@ -117,6 +135,9 @@ private slots:
         qApp->setAttribute(Qt::AA_DontUseNativeDialogs);
     }
     void renderStudio();
+    void resizesStudioAndRestoresOnlyTheLayout();
+    void resizesOtherWorkspacesAndLog();
+    void resizesSymbolColumnsWithoutLosingSortOrAutomaticWidths();
     void selectsAndCancelsSettingsChoices();
     void stationMenuTracksPageAndShortcutChanges();
     void opensStationMenuAndFollowsWalkthrough();
@@ -138,6 +159,146 @@ private slots:
     void exchangesMessagesWithOptionalEncryption();
     void cleanup() { QSettings().clear(); }
 };
+
+void StationTest::resizesStudioAndRestoresOnlyTheLayout()
+{
+    // A headless platform without system fonts can require much wider fallback text.
+    const QSize desktop(qApp->platformName() == "offscreen" ? 2300 : 1500, 920);
+    QList<int> original;
+    QList<int> resized;
+    {
+        MainWindow window;
+        window.setAttribute(Qt::WA_DontShowOnScreen);
+        window.resize(desktop);
+        window.show();
+        auto* columns = window.findChild<QSplitter*>("studioData");
+        auto* rows = window.findChild<QSplitter*>("studioPanels");
+        auto* tree = window.findChild<QGraphicsView*>("studioTree");
+        auto* streams = window.findChild<QSplitter*>("studioStreams");
+        const auto summaries = window.findChildren<QSplitter*>("studioSummary");
+        QVERIFY(columns && rows && tree && streams);
+        QCOMPARE(summaries.size(), 2);
+        settledHeight(rows);
+        original = columns->sizes();
+        const auto treeWidth = tree->width();
+        dragDivider(columns, 1, -50);
+        dragDivider(columns, 2, 80);
+        QVERIFY(tree->width() >= treeWidth + 100);
+        resized = columns->sizes();
+        const auto treeHeight = tree->height();
+        dragDivider(rows, 1, -50);
+        QVERIFY(tree->height() < treeHeight);
+        dragDivider(summaries.front(), 1, 32);
+        QCOMPARE(summaries.front()->sizes(), summaries.back()->sizes());
+        QTest::mouseDClick(summaries.back()->handle(1), Qt::LeftButton);
+        QCOMPARE(summaries.front()->sizes(), summaries.back()->sizes());
+        const auto widths = streams->sizes();
+        QTest::keyClick(streams->handle(1), Qt::Key_Right);
+        QVERIFY(streams->sizes().front() > widths.front());
+        QTest::keyClick(streams->handle(1), Qt::Key_Home);
+        QCOMPARE(streams->sizes(), widths);
+        window.findChild<QPushButton*>("toggleTheme")->click();
+        window.findChild<QPushButton*>("nav3")->click();
+        window.findChild<QPushButton*>("nav0")->click();
+        QTRY_COMPARE(columns->sizes(), resized);
+        capturePopup(&window, "resized-studio");
+        window.resize(1040, 690);
+        QTRY_COMPARE(window.size(), QSize(1040, 690));
+        for (int size : columns->sizes()) { QVERIFY(size > 0); }
+        capturePopup(&window, "resized-small");
+    }
+    MainWindow reopened;
+    reopened.setAttribute(Qt::WA_DontShowOnScreen);
+    reopened.resize(desktop);
+    reopened.show();
+    auto* columns = reopened.findChild<QSplitter*>("studioData");
+    QTRY_COMPARE(columns->sizes(), resized);
+    auto* reset = reopened.findChild<QAction*>("resetPanelSizes");
+    QVERIFY(reset);
+    reset->trigger();
+    QTRY_COMPARE(columns->sizes(), original);
+    QVERIFY(reopened.property("stationDark").toBool());
+    QCOMPARE(reopened.findChild<QTableView*>("studioCodes")->model()->rowCount(), 6);
+    QVERIFY(!QSettings().contains("layout/studioData"));
+}
+
+void StationTest::resizesOtherWorkspacesAndLog()
+{
+    MainWindow window;
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(qApp->platformName() == "offscreen" ? 2300 : 1500, 920);
+    window.show();
+    const auto splitter = [&](const char* name) { return window.findChild<QSplitter*>(name); };
+    const auto page = [&](int id) {
+        window.findChild<QPushButton*>(QStringLiteral("nav%1").arg(id))->click();
+        QCoreApplication::processEvents();
+    };
+    dragDivider(splitter("stationBody"), 1, 48);
+    dragDivider(splitter("studioTransfer"), 1, 32);
+    page(1);
+    dragDivider(splitter("analyticsColumns"), 1, -50);
+    dragDivider(splitter("analyticsNotes"), 1, 30);
+    page(5);
+    dragDivider(splitter("inspectorRows"), 1, -36);
+    dragDivider(splitter("inspectorColumns"), 1, 60);
+    page(6);
+    dragDivider(splitter("overviewColumns"), 1, -55);
+    page(7);
+    dragDivider(splitter("settingsColumns"), 1, 70);
+    dragDivider(splitter("settingsRows"), 1, 20);
+    dropArchive(window, QFINDTESTDATA("../../examples/output/station-letter.huf"));
+    QTRY_VERIFY(window.findChild<QPushButton*>("saveRestored")->isEnabled());
+    dragDivider(splitter("decoderPanels"), 1, 34);
+    page(4);
+    window.findChild<QLineEdit*>("messageInput")->setText("Keep this draft");
+    dragDivider(splitter("networkColumns"), 1, 96);
+    dragDivider(splitter("receivedPreviews"), 1, 40);
+    auto* toggle = window.findChild<QPushButton*>("toggleLog");
+    toggle->click();
+    auto* log = window.findChild<QPlainTextEdit*>("operationLog");
+    const int before = settledHeight(log);
+    dragDivider(splitter("activityPanels"), 1, -72);
+    const int after = settledHeight(log);
+    QVERIFY(after > before);
+    toggle->click();
+    toggle->click();
+    QCOMPARE(settledHeight(log), after);
+    capturePopup(&window, "resized-network");
+    window.findChild<QAction*>("resetPanelSizes")->trigger();
+    QCOMPARE(settledHeight(log), before);
+    QCOMPARE(window.findChild<QLineEdit*>("messageInput")->text(), "Keep this draft");
+    QVERIFY(window.findChild<QPushButton*>("saveRestored")->isEnabled());
+}
+
+void StationTest::resizesSymbolColumnsWithoutLosingSortOrAutomaticWidths()
+{
+    MainWindow window;
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(1500, 920);
+    window.show();
+    auto* codes = window.findChild<QTableView*>("studioCodes");
+    auto* header = codes->horizontalHeader();
+    settledHeight(codes);
+    const auto width = header->sectionSize(2);
+    const auto start = header->sectionViewportPosition(2);
+    const QPoint edge(start + width - 1, header->height() / 2);
+    QTest::mouseMove(header->viewport(), edge);
+    QTest::mousePress(header->viewport(), Qt::LeftButton, Qt::NoModifier, edge);
+    QTest::mouseMove(header->viewport(), edge + QPoint(24, 0));
+    QTest::mouseRelease(header->viewport(), Qt::LeftButton, Qt::NoModifier, edge + QPoint(24, 0));
+    QTRY_COMPARE(header->sectionSize(2), width + 24);
+    QCOMPARE(header->sectionViewportPosition(2), start);
+    QTest::mouseClick(header->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(12, header->height() / 2));
+    QCOMPARE(header->sortIndicatorSection(), 0);
+    MainWindow fresh;
+    fresh.setAttribute(Qt::WA_DontShowOnScreen);
+    fresh.resize(window.size());
+    fresh.show();
+    auto* restored = fresh.findChild<QTableView*>("studioCodes")->horizontalHeader();
+    QTRY_COMPARE(restored->sectionSize(2), width + 24);
+    fresh.findChild<QAction*>("resetPanelSizes")->trigger();
+    QTRY_COMPARE(restored->sectionSize(2), width);
+}
 
 void StationTest::selectsAndCancelsSettingsChoices()
 {

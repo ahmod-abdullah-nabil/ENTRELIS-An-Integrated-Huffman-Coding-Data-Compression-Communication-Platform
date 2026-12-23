@@ -2,6 +2,7 @@
 #include "StudioArtwork.hpp"
 
 #include "application/services/Inspection.hpp"
+#include "persistence/settings/Preferences.hpp"
 #include "ui/themes/StudioStyle.hpp"
 
 #include <QAbstractTableModel>
@@ -16,6 +17,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QScopedValueRollback>
 #include <QSortFilterProxyModel>
 #include <QStyledItemDelegate>
 #include <QTableView>
@@ -175,6 +177,80 @@ public:
         painter->drawRoundedRect(bar, 3, 3);
         painter->restore();
     }
+};
+
+// Leave untouched columns flexible. A dragged column keeps its width in logical pixels.
+class SymbolHeader final : public QHeaderView
+{
+public:
+    SymbolHeader(QTableView* table, bool compact, int columns)
+        : QHeaderView(Qt::Horizontal, table), table_(table), compact_(compact),
+          widths_(preferences::panelSizes(table->objectName()))
+    {
+        table->setHorizontalHeader(this);
+        setSectionsClickable(true);
+        setMinimumSectionSize(compact ? 32 : 78);
+        setSectionResizeMode(QHeaderView::Interactive);
+        setSectionResizeMode(columns - 1, QHeaderView::Stretch);
+        if (widths_.size() != columns - 1) { widths_.fill(0, columns - 1); }
+        connect(this, &QHeaderView::sectionResized, this, [this](int column, int, int width) {
+            if (fitting_ || column >= widths_.size() || width <= 0) { return; }
+            widths_[column] = width;
+            preferences::setPanelSizes(table_->objectName(), widths_);
+            // Keep the edge under the pointer by adjusting only the columns to its right.
+            fitColumns(column + 1);
+        });
+    }
+
+    void resetWidths()
+    {
+        widths_.fill(0);
+        preferences::setPanelSizes(table_->objectName(), {});
+        fitColumns();
+    }
+
+    void setLongCodes(bool enabled)
+    {
+        longCodes_ = enabled;
+        fitColumns();
+    }
+
+private:
+    void resizeEvent(QResizeEvent* event) override
+    {
+        QHeaderView::resizeEvent(event);
+        fitColumns();
+    }
+
+    void fitColumns(int first = 0)
+    {
+        if (fitting_ || widths_.isEmpty() || !viewport()->width()) { return; }
+        const QScopedValueRollback guard(fitting_, true);
+        int available = viewport()->width() - sectionPosition(first);
+        int flexible = 1; // The last column absorbs the remaining space.
+        const auto fitContent = [this](int i) {
+            return !compact_ && (i == 1 || i == 3 || (i == 2 && longCodes_));
+        };
+        for (int i = first; i < widths_.size(); ++i) {
+            if (widths_[i]) { resizeSection(i, widths_[i]); }
+            else if (fitContent(i)) { table_->resizeColumnToContents(i); }
+            else { ++flexible; continue; }
+            available -= sectionSize(i);
+        }
+        for (int i = first; i < widths_.size(); ++i) {
+            if (widths_[i] || fitContent(i)) { continue; }
+            const int size = std::max(minimumSectionSize(), qRound(double(available) / flexible));
+            resizeSection(i, size);
+            available -= size;
+            --flexible;
+        }
+    }
+
+    QTableView* table_;
+    bool compact_;
+    QList<int> widths_;
+    bool longCodes_{};
+    bool fitting_{};
 };
 
 class TreeView final : public QGraphicsView
@@ -460,6 +536,7 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
         table->setObjectName(compact ? (canonical ? "studioCodes" : "studioFrequencies") :
             (canonical ? "compressionCodeTable" : "compressionFrequencyTable"));
         table->setModel(proxy);
+        auto* header = new SymbolHeader(table, compact, compact && !canonical ? 4 : 5);
         connect(table, &QTableView::clicked, this, [this](const QModelIndex& index) {
             emit symbolPicked(index.siblingAtColumn(1).data(Qt::UserRole).toInt());
         });
@@ -471,13 +548,6 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
         }
         table->setSelectionBehavior(QAbstractItemView::SelectRows);
         table->verticalHeader()->hide();
-        auto* header = table->horizontalHeader();
-        header->setSectionResizeMode(QHeaderView::Stretch);
-        header->setMinimumSectionSize(compact ? 32 : 78);
-        if (!compact) {
-            header->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-            header->setSectionResizeMode(3, QHeaderView::ResizeToContents);
-        }
         if (canonical) {
             table->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
             table->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
@@ -510,12 +580,8 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
             search->clear();
             model->setReport(report);
             const bool populated = model->rowCount() != 0;
-            if (canonical && !compact) {
-                // Keep unusually long codes readable using horizontal scrolling.
-                const bool longCodes = report && std::any_of(report->codes.begin(), report->codes.end(),
-                    [](const auto& code) { return code.size() > 16; });
-                header->setSectionResizeMode(2, longCodes ? QHeaderView::ResizeToContents : QHeaderView::Stretch);
-            }
+            header->setLongCodes(canonical && !compact && report &&
+                std::any_of(report->codes.begin(), report->codes.end(), [](const auto& code) { return code.size() > 16; }));
             empty->setText(report ? tr("The source contains no bytes.") : canonical
                 ? tr("Build Tree assigns a binary code to each distinct byte.")
                 : tr("Open a file and choose Build Tree to count its bytes."));
@@ -605,6 +671,13 @@ void CompressionAnalysis::traceSymbol(int symbol)
 void CompressionAnalysis::refreshTheme()
 {
     if (refreshTree_) { refreshTree_(); }
+}
+
+void CompressionAnalysis::resetColumns()
+{
+    if (auto* table = findChild<QTableView*>()) {
+        static_cast<SymbolHeader*>(table->horizontalHeader())->resetWidths();
+    }
 }
 
 void CompressionAnalysis::setReport(format::CompressionSnapshot report)

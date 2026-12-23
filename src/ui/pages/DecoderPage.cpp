@@ -2,6 +2,7 @@
 
 #include "StudioPage.hpp"
 #include "ui/themes/StudioStyle.hpp"
+#include "ui/widgets/PanelSplitter.hpp"
 #include "ui/widgets/StudioArtwork.hpp"
 
 #include <QButtonGroup>
@@ -98,6 +99,8 @@ DecoderPage::DecoderPage(QWidget* parent) : QWidget(parent)
     auto* layout = new QVBoxLayout(details_);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(12);
+    auto* rows = new PanelSplitter(Qt::Vertical, "decoderPanels", {1, 1});
+    layout->addWidget(rows, 1);
     auto* summary = surface();
     auto* summaryLayout = new QVBoxLayout(summary);
     summaryLayout->setContentsMargins(18, 14, 18, 16);
@@ -134,7 +137,7 @@ DecoderPage::DecoderPage(QWidget* parent) : QWidget(parent)
         row->addWidget(tile, 1);
     }
     summaryLayout->addLayout(row);
-    layout->addWidget(summary);
+    rows->addWidget(summary);
 
     auto* panel = surface();
     auto* body = new QVBoxLayout(panel);
@@ -168,7 +171,8 @@ DecoderPage::DecoderPage(QWidget* parent) : QWidget(parent)
     preview_->setMinimumHeight(86);
     preview_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
     body->addWidget(preview_, 1);
-    layout->addWidget(panel, 1);
+    rows->addWidget(panel);
+    rows->setStretchFactor(1, 1);
 
     auto* footer = new QHBoxLayout;
     result_ = note({}, "small");

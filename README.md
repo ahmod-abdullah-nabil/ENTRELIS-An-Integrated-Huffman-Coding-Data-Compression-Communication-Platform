@@ -37,6 +37,10 @@ Update every station that exchanges files. Older copies cannot read archives mad
 
 For an in-app guide, open the **☰** menu beside the theme switch and select **Walkthrough**. Choose any topic, then use **Go to** to open its workspace without changing the current file.
 
+**Make room for a panel.** Drag the short bars between panels or along the sidebar. For example, move the dividers on either side of the Huffman tree outward to see more branches. Drag the edges of table headings to adjust columns. ENTRELIS remembers your sizes on this computer. Double-click a divider to restore its group or choose **☰ → Reset panel sizes** to restore the whole layout and column widths.
+
+<img src="docs/images/resized-studio.png" alt="Compression Studio in dark mode with a wider Huffman tree and taller bit stream and hex previews after dragging the panel dividers." width="100%">
+
 ### Restore a file directly
 
 1. Drop the [sample archive](examples/output/station-letter.huf) into ENTRELIS, or open **Decompression → Choose archive**.

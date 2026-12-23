@@ -37,6 +37,30 @@ inline const Option<QString> peerAddress{"network/peer", QStringLiteral("127.0.0
 inline const Option<int> peerPort{"network/port", 5000};
 inline const Option<QVariantMap> shortcuts{"keyboard/shortcuts", {}};
 
+inline QList<int> panelSizes(const QString& group)
+{
+    const auto values = QSettings().value("layout/" + group).toStringList();
+    QList<int> sizes;
+    for (const auto& value : values) {
+        const int size = value.toInt();
+        if (size < 0 || size > 65535) { return {}; }
+        sizes.append(size);
+    }
+    return sizes;
+}
+
+inline void setPanelSizes(const QString& group, const QList<int>& sizes)
+{
+    const auto key = "layout/" + group;
+    if (sizes.isEmpty()) {
+        QSettings().remove(key);
+        return;
+    }
+    QStringList values;
+    for (int size : sizes) { values.append(QString::number(size)); }
+    QSettings().setValue(key, values);
+}
+
 inline void rememberEndpoint(const QString& host, int port)
 {
     if (!rememberPeer()) { return; }

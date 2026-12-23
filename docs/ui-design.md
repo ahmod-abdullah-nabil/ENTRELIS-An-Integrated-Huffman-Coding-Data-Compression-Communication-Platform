@@ -10,6 +10,19 @@ Open the three-line button beside the theme switch to access file and codec acti
 
 **About ENTRELIS** shows the application version, runtime Qt version, archive format and size limits. **Walkthrough** opens from the station menu or About. Select a topic or move with Back, Next and the left and right arrow keys. The guide covers opening a source, building the tree, encoding, decompressing and transferring an archive. **Go to** opens the corresponding workspace. Browsing the guide and closing it with Escape leave the session unchanged.
 
+## Resize the workspace
+
+Drag a divider anywhere along the gap marked with a short bar. Panels stop at a minimum size so the adjacent controls stay accessible. Use Tab to focus a divider, then press the arrow keys to move it in 8-pixel steps or hold Shift for 32-pixel steps. Double-click a divider or press Home while it has focus to restore the default split for that group.
+
+- Adjust the sidebar width and the height of the open Activity Log on any page. Hiding the log keeps its chosen height.
+- In Compression Studio, drag the sides of the tree to change its width. Moving the horizontal divider above either table keeps both tables aligned. The bit stream, hex view and transfer panels have their own dividers.
+- In Network Center, adjust the message, sending and receiving columns and the two received previews. Bit Inspector, Analytics, Overview, Settings and the loaded Decompression view also have adjustable panels.
+- Drag a heading edge in a symbol table to change a column width. Untouched columns share the remaining space. Click a heading to sort.
+
+The station remembers sizes on this computer. **☰ → Reset panel sizes** restores the default layout and column widths across the application. It leaves the current file, preferences, connections and messages in place. **Settings → Restore defaults** also resets panel sizes along with the other preferences.
+
+<img src="images/resized-studio.png" alt="Compression Studio with a wider Huffman tree, taller bit and hex previews, and draggable bars between panels." width="100%">
+
 ## Light theme
 
 The light theme keeps file content on white panels. The [shared palette](../src/ui/themes/StudioStyle.hpp) feeds both the [light stylesheet](../resources/styles/light.qss) and the custom-painted tree, file icons and charts.

@@ -10,6 +10,7 @@
 #include "persistence/settings/Preferences.hpp"
 #include "themes/StudioStyle.hpp"
 #include "widgets/CompressionViews.hpp"
+#include "widgets/PanelSplitter.hpp"
 #include "widgets/StationHelp.hpp"
 #include "widgets/StudioArtwork.hpp"
 
@@ -72,7 +73,7 @@ QLabel* label(const QString& text, const char* role = "muted")
     return result;
 }
 
-QVBoxLayout* card(QBoxLayout& parent, const QString& title, int stretch = 0)
+QVBoxLayout* card(const QString& title)
 {
     auto* panel = new QWidget;
     panel->setProperty("role", "card");
@@ -81,7 +82,13 @@ QVBoxLayout* card(QBoxLayout& parent, const QString& title, int stretch = 0)
     layout->setContentsMargins(14, 12, 14, 12);
     layout->setSpacing(8);
     if (!title.isEmpty()) { layout->addWidget(label(title, "sectionHeading")); }
-    parent.addWidget(panel, stretch);
+    return layout;
+}
+
+QVBoxLayout* card(PanelSplitter& parent, const QString& title)
+{
+    auto* layout = card(title);
+    parent.addWidget(layout->parentWidget());
     return layout;
 }
 
@@ -93,7 +100,7 @@ QPushButton* button(QBoxLayout& layout, const QString& text, const char* name)
     return result;
 }
 
-QPlainTextEdit* preview(QBoxLayout& layout, const char* name, const QString& hint, int stretch = 1)
+QPlainTextEdit* preview(const char* name, const QString& hint)
 {
     auto* edit = new QPlainTextEdit;
     edit->setObjectName(name);
@@ -101,7 +108,13 @@ QPlainTextEdit* preview(QBoxLayout& layout, const char* name, const QString& hin
     edit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     edit->setPlaceholderText(hint);
     edit->setMinimumHeight(55);
-    layout.addWidget(edit, stretch);
+    return edit;
+}
+
+QPlainTextEdit* preview(QBoxLayout& layout, const char* name, const QString& hint)
+{
+    auto* edit = preview(name, hint);
+    layout.addWidget(edit, 1);
     return edit;
 }
 
@@ -192,6 +205,7 @@ private:
     void resizeEvent(QResizeEvent* event) override;
     void buildTransfer(QWidget* page);
     void applyTheme();
+    void resetLayout();
     void updateEndpoints();
     void openPath(const QString& path, bool archive);
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -271,7 +285,7 @@ private:
     QLabel* change_{};
     std::array<QProgressBar*, 3> sizes_{};
     std::array<QLabel*, 3> amounts_{};
-    StationRail* rail_{};
+    PanelSplitter* body_{};
     bool dark_{preferences::darkTheme()};
     StudioPage* studio_{};
     DecoderPage* decoder_{};
@@ -378,20 +392,23 @@ Station::Station(MainWindow& window) : QWidget(&window)
     connect(menu, &QMenu::aboutToShow, menu, [menu] { menu->setLayoutDirection(Qt::LeftToRight); });
     root->addWidget(header);
 
-    auto* body = new QHBoxLayout;
-    body->setSpacing(0);
-    root->addLayout(body, 1);
-    auto* rail = rail_ = new StationRail;
+    body_ = new PanelSplitter(Qt::Horizontal, "stationBody", {220, 1});
+    body_->setHandleWidth(8);
+    root->addWidget(body_, 1);
+    auto* rail = new StationRail;
     rail->setObjectName("stationRail");
-    rail->setFixedWidth(220);
+    rail->setMaximumWidth(320);
     auto* railLayout = new QVBoxLayout(rail);
     railLayout->setContentsMargins(10, 21, 10, 20);
     railLayout->setSpacing(6);
-    body->addWidget(rail);
+    body_->addWidget(rail);
 
-    auto* workspace = new QVBoxLayout;
+    auto* workArea = new QWidget;
+    auto* workspace = new QVBoxLayout(workArea);
+    workspace->setContentsMargins(0, 0, 0, 0);
     workspace->setSpacing(0);
-    body->addLayout(workspace, 1);
+    body_->addWidget(workArea);
+    body_->setStretchFactor(1, 1);
     auto* controls = new QHBoxLayout;
     controls->setContentsMargins(16, 11, 14, 12);
     controls->setSpacing(8);
@@ -409,7 +426,10 @@ Station::Station(MainWindow& window) : QWidget(&window)
     controls->addLayout(headings, 1);
     workspace->addLayout(controls);
     pages_ = new QStackedWidget;
-    workspace->addWidget(pages_, 1);
+    auto* activity = new PanelSplitter(Qt::Vertical, "activityPanels", {1, 112});
+    activity->setHandleWidth(8);
+    activity->addWidget(pages_);
+    workspace->addWidget(activity, 1);
     nav_ = new QButtonGroup(this);
     const std::array titles{tr("Compression Studio"), tr("Analytics"), tr("Codebook"),
         tr("Huffman Lab"), tr("Network Center"), tr("Bit Inspector"), tr("Overview"), tr("Settings"), tr("Decompression")};
@@ -498,6 +518,9 @@ Station::Station(MainWindow& window) : QWidget(&window)
     menu->addSeparator();
     decorate(menu->addMenu(view), Glyph::Layers);
     decorate(menu->addAction(titles[7], nav_->button(7), &QAbstractButton::click), Glyph::Settings);
+    auto* restoreLayoutAction = menu->addAction(tr("Reset panel sizes"), this, &Station::resetLayout);
+    restoreLayoutAction->setObjectName("resetPanelSizes");
+    decorate(restoreLayoutAction, Glyph::Fit);
     auto* tour = menu->addAction(tr("Walkthrough"), this, [this] { showWalkthrough(this, nav_); });
     tour->setObjectName("walkthrough");
     decorate(tour, Glyph::Guide);
@@ -532,33 +555,36 @@ Station::Station(MainWindow& window) : QWidget(&window)
     connect(settings_, &SettingsPage::themeRequested, this, [this](bool dark) {
         if (dark != dark_) { theme_->click(); }
     });
+    connect(settings_, &SettingsPage::defaultsRestored, this, &Station::resetLayout);
     verbose_->setChecked(preferences::verboseLog());
     connect(settings_, &SettingsPage::verboseChanged, verbose_, &QCheckBox::setChecked);
     connect(verbose_, &QCheckBox::toggled, settings_, &SettingsPage::setVerbose);
     connect(settings_, &SettingsPage::logLimitChanged, this, &Station::showLog);
     connect(settings_, &SettingsPage::stationNameChanged, this, &Station::updateIdentity);
     for (int i = 0; i < 3; ++i) {
-        auto* layout = i == 0 ? static_cast<QBoxLayout*>(new QHBoxLayout(pages_->widget(i + 1))) : new QVBoxLayout(pages_->widget(i + 1));
+        auto* layout = new QVBoxLayout(pages_->widget(i + 1));
         layout->setContentsMargins(18, 14, 18, 14);
         layout->setSpacing(12);
         using View = CompressionAnalysis::View;
         constexpr std::array views{View::Frequencies, View::Codes, View::Tree};
         analyses_[i] = new CompressionAnalysis(pages_->widget(i + 1), views[i]);
-        layout->addWidget(analyses_[i], 3);
         if (i == 0) {
-            auto* side = new QVBoxLayout;
-            side->setSpacing(12);
-            layout->addLayout(side, 1);
-            auto* summary = card(*side, tr("Compression report"), 2);
+            auto* columns = new PanelSplitter(Qt::Horizontal, "analyticsColumns", {750, 250});
+            layout->addWidget(columns);
+            columns->addWidget(analyses_[i]);
+            auto* side = new PanelSplitter(Qt::Vertical, "analyticsNotes", {660, 340});
+            side->setMinimumWidth(218);
+            columns->addWidget(side);
+            auto* summary = card(*side, tr("Compression report"));
             reportLabel_ = label({}, "reportText");
             reportLabel_->setWordWrap(true);
             reportLabel_->setAlignment(Qt::AlignTop);
             summary->addWidget(reportLabel_, 1);
-            auto* explanation = card(*side, tr("Reading the results"), 1);
+            auto* explanation = card(*side, tr("Reading the results"));
             auto* note = label(tr("Frequent bytes get shorter prefix codes. The archive also stores code lengths and CRC32, so the receiver can reconstruct the codes and check the decoded bytes."));
             note->setWordWrap(true);
             explanation->addWidget(note);
-        }
+        } else { layout->addWidget(analyses_[i]); }
     }
     buildTransfer(pages_->widget(4));
     const auto savePeer = [this] { preferences::rememberEndpoint(peer_->text(), peerPort_->value()); };
@@ -594,11 +620,11 @@ Station::Station(MainWindow& window) : QWidget(&window)
     connect(button(*logTools, tr("Hide log"), "hideLog"), &QPushButton::clicked, toggleLog, &QPushButton::click);
     logLayout->addLayout(logTools);
     log_ = preview(*logLayout, "operationLog", tr("Codec and transfer events appear here."));
-    log_->setFixedHeight(68);
+    activity->addWidget(logPanel);
+    activity->setStretchFactor(0, 1);
     connect(toggleLog, &QPushButton::toggled, logPanel, &QWidget::setVisible);
     logPanel->hide();
     toggleLog->setChecked(preferences::logOnStartup());
-    workspace->addWidget(logPanel);
 
     auto* statusBar = new QHBoxLayout;
     statusBar->setContentsMargins(12, 5, 12, 5);
@@ -647,7 +673,9 @@ void Station::applyTheme()
 {
     theme_->setText(dark_ ? tr("Light") : tr("Dark"));
     decorate(theme_, dark_ ? Glyph::Sun : Glyph::Moon);
-    rail_->setFixedWidth(compact_ ? 196 : 220);
+    body_->widget(0)->setMinimumWidth(compact_ ? 180 : 202);
+    body_->widget(1)->setMinimumWidth(compact_ ? 816 : 990);
+    body_->setDefaults({compact_ ? 196 : 220, 1});
     findChild<QPushButton*>(dark_ ? "themeDark" : "themeLight")->setChecked(true);
     const auto changed = darkTheme(*this) != dark_;
     styleStation(*this, dark_, compact_);
@@ -655,6 +683,12 @@ void Station::applyTheme()
         studio_->refreshTheme();
         for (auto* view : analyses_) { view->refreshTheme(); }
     }
+}
+
+void Station::resetLayout()
+{
+    for (auto* splitter : findChildren<PanelSplitter*>()) { splitter->resetSizes(); }
+    for (auto* analysis : findChildren<CompressionAnalysis*>()) { analysis->resetColumns(); }
 }
 
 void Station::updateEndpoints()
@@ -685,8 +719,11 @@ void Station::buildOverview(QWidget* page)
     auto* row = new QHBoxLayout(page);
     row->setContentsMargins(16, 0, 16, 12);
     row->setSpacing(14);
-    auto* left = card(*row, tr("Current session"), 1);
-    auto* right = card(*row, tr("Station tools"), 1);
+    auto* columns = new PanelSplitter(Qt::Horizontal, "overviewColumns", {500, 500});
+    row->addWidget(columns);
+    auto* left = card(*columns, tr("Current session"));
+    auto* right = card(*columns, tr("Station tools"));
+    for (int i = 0; i < columns->count(); ++i) { columns->widget(i)->setMinimumWidth(330); }
     overview_ = label({}, "reportText");
     overview_->setWordWrap(true);
     overview_->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -771,10 +808,11 @@ void Station::buildWorkspace(QWidget* page)
     auto* layout = new QVBoxLayout(page);
     layout->setContentsMargins(18, 14, 18, 14);
     layout->setSpacing(12);
-    auto* main = new QHBoxLayout;
-    layout->addLayout(main, 1);
-    main->setSpacing(12);
-    auto* source = card(*main, tr("Source preview"), 1);
+    auto* rows = new PanelSplitter(Qt::Vertical, "inspectorRows", {600, 400});
+    layout->addWidget(rows);
+    auto* main = new PanelSplitter(Qt::Horizontal, "inspectorColumns", {500, 500});
+    rows->addWidget(main);
+    auto* source = card(*main, tr("Source preview"));
     sourceLabel_ = label({});
     sourceLabel_->setWordWrap(true);
     source->addWidget(sourceLabel_);
@@ -787,7 +825,8 @@ void Station::buildWorkspace(QWidget* page)
     verbose_->setObjectName("inspectorVerbose");
     options->addWidget(verbose_);
     options->addStretch();
-    auto* binary = card(*main, tr("Encoded payload"), 1);
+    auto* binary = card(*main, tr("Encoded payload"));
+    binary->parentWidget()->setMinimumWidth(284);
     payload_ = preview(*binary, "compressionPayloadPreview", tr("Encode or open an archive to inspect its payload."));
     payloadLabel_ = label({});
     payloadLabel_->setWordWrap(true);
@@ -796,7 +835,7 @@ void Station::buildWorkspace(QWidget* page)
     archiveLabel_ = label({});
     archiveLabel_->setWordWrap(true);
     binary->addWidget(archiveLabel_);
-    auto* archive = card(*layout, tr("Archive preview   ·   Offset, hexadecimal bytes and ASCII"), 1);
+    auto* archive = card(*rows, tr("Archive preview   ·   Offset, hexadecimal bytes and ASCII"));
     hex_ = preview(*archive, "archiveHex", tr("Encode or open a .huf archive."));
     hex_->setLineWrapMode(QPlainTextEdit::NoWrap);
 }
@@ -815,7 +854,8 @@ void Station::buildTransfer(QWidget* page)
     auto* layout = new QVBoxLayout(content);
     layout->setContentsMargins(18, 2, 18, 14);
     layout->setSpacing(12);
-    auto* connection = card(*layout, {});
+    auto* connection = card({});
+    layout->addWidget(connection->parentWidget());
     auto* heading = new QHBoxLayout;
     heading->addWidget(label(tr("Connection"), "sectionHeading"));
     heading->addStretch();
@@ -877,10 +917,10 @@ void Station::buildTransfer(QWidget* page)
     });
     updateSecurity();
 
-    auto* columns = new QHBoxLayout;
-    columns->setSpacing(12);
-    layout->addLayout(columns, 1);
-    auto* messages = card(*columns, tr("01   Messages"), 5);
+    auto* columns = new PanelSplitter(Qt::Horizontal, "networkColumns", {500, 400, 400});
+    layout->addWidget(columns, 1);
+    auto* messages = card(*columns, tr("01   Messages"));
+    messages->parentWidget()->setMinimumWidth(220);
     conversation_ = new QTextEdit;
     conversation_->setObjectName("conversation");
     conversation_->setReadOnly(true);
@@ -903,7 +943,7 @@ void Station::buildTransfer(QWidget* page)
     connect(messageInput_, &QLineEdit::returnPressed, this, &Station::sendMessage);
     connect(sendMessage_, &QPushButton::clicked, this, &Station::sendMessage);
 
-    auto* channel = card(*columns, tr("02   Send an archive"), 4);
+    auto* channel = card(*columns, tr("02   Send an archive"));
     transferArchive_ = label({}, "stationBadge");
     transferArchive_->setWordWrap(true);
     channel->addWidget(transferArchive_);
@@ -936,13 +976,17 @@ void Station::buildTransfer(QWidget* page)
     channel->addWidget(transferStats_);
     channel->addStretch();
 
-    auto* receiver = card(*columns, tr("03   Received archive"), 4);
+    auto* receiver = card(*columns, tr("03   Received archive"));
     receiver->setSpacing(6);
     receivedMeta_ = label(tr("No verified archive received."));
     receivedMeta_->setWordWrap(true);
     receiver->addWidget(receivedMeta_);
-    receivedBits_ = preview(*receiver, "receivedBits", tr("Verified payload bits"));
-    recovered_ = preview(*receiver, "recoveredPreview", tr("Recovered bytes (first 4 KiB)"));
+    receivedBits_ = preview("receivedBits", tr("Verified payload bits"));
+    recovered_ = preview("recoveredPreview", tr("Recovered bytes (first 4 KiB)"));
+    auto* previews = new PanelSplitter(Qt::Vertical, "receivedPreviews", {500, 500});
+    previews->addWidget(receivedBits_);
+    previews->addWidget(recovered_);
+    receiver->addWidget(previews, 1);
     receivedBits_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
     recovered_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
     auto* receivedActions = new QHBoxLayout;

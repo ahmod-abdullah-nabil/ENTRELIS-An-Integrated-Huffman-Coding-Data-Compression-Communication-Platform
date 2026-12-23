@@ -18,6 +18,7 @@ public:
     explicit CompressionAnalysis(QWidget* parent, View view, bool compact = false);
     void setReport(format::CompressionSnapshot report);
     void refreshTheme();
+    void resetColumns();
     void traceSymbol(int symbol);
 
 signals:
