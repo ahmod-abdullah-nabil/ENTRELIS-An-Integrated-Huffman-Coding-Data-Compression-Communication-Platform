@@ -1,0 +1,187 @@
+# ENTRELIS
+
+**A Huffman codec you can see working.** Compress a file, follow each byte through the tree, and restore the original from a single `.huf` archive. Two stations can exchange messages and files at the same time over TCP, with optional encryption.
+
+[Install](#install-or-update-on-windows) · [Try the sample](#try-the-sample) · [Build from source](#build-from-source) · [Command line](#command-line) · [Connect two stations](#connect-two-stations) · [Technical guides](#technical-guides)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-dark.png">
+  <img src="docs/images/studio-light.png" alt="ENTRELIS Compression Studio showing the six-symbol sample, canonical Huffman tree, frequency and code tables, packed bits, and archive bytes." width="100%">
+</picture>
+
+The startup sample begins with `ABRA`. Follow the branches from the root, taking `0` to the left and `1` to the right. The codes are `0`, `100`, `110`, and `0`. Together they fill the first byte of the payload, **`01001100`**.
+
+## Install or update on Windows
+
+The Windows package runs without installation. Extract the whole `ENTRELIS-Windows` folder and open `bin\entrelis.exe`. Keep `bin` and `plugins` together. If you have the source checkout, [package a release](#package-a-windows-release) first.
+
+To install it for your account with desktop and Start menu shortcuts, close ENTRELIS and run these commands in PowerShell from the folder that contains `ENTRELIS-Windows`. They also update an existing copy. Everything in the old program folder is replaced, so keep your own files elsewhere. Your settings are kept.
+
+```powershell
+$app = "$env:LOCALAPPDATA\Programs\ENTRELIS"
+$package = Resolve-Path .\ENTRELIS-Windows -ErrorAction Stop
+if (Test-Path $app) { Remove-Item $app -Recurse -ErrorAction Stop }
+Copy-Item $package $app -Recurse
+
+$shell = New-Object -ComObject WScript.Shell
+foreach ($place in 'Desktop', 'Programs') {
+    $link = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath($place)) 'ENTRELIS.lnk'))
+    $link.TargetPath = "$app\bin\entrelis.exe"
+    $link.WorkingDirectory = $app
+    $link.IconLocation = "$app\ENTRELIS.ico"
+    $link.Description = 'ENTRELIS Huffman Codec Station'
+    $link.Save()
+}
+```
+
+Update every station that exchanges files. Older copies cannot read archives made by this version.
+
+## Try the sample
+
+For an in-app guide, open the **☰** menu beside the theme switch and select **Walkthrough**. Choose any topic, then use **Go to** to open its workspace without changing the current file.
+
+### Restore a file directly
+
+1. Drop the [sample archive](examples/output/station-letter.huf) into ENTRELIS, or open **Decompression → Choose archive**.
+2. Check the verification result. Switch between **Text** and **Hex** to inspect the first 4 KiB.
+3. Select **Save restored file**. ENTRELIS suggests the original name. Compare the result with the [original letter](examples/input/station-letter.txt).
+
+The archive carries the code table, CRC32 and original filename. You can restore it on another computer using just the archive.
+
+### Compress your own file
+
+1. In **Compression Studio**, choose **Open File** and select any text or binary file.
+2. Choose **Build Tree**. Click a row in either table to trace the code for that byte.
+3. Choose **Encode** and save a new `.huf` file. Open **Bit Inspector** to see the packed bits, padding, and header bytes.
+
+**How much did the file shrink?** The bundled English letter has 35 distinct byte values. Its 5,872 encoded bits fit in 734 bytes. The header adds 96 bytes for the code table, checksum and filename.
+
+| Original | Packed payload | Header | Complete archive | Space saved |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,372 B | 734 B | 96 B | **830 B** | **542 B (39.5%)** |
+
+A complete book shrinks by 41.1%. See the [measured results](docs/results.md) for four English texts and how close each one gets to the entropy limit.
+
+Use **Overview** to compare the complete archive with the input. Very short or already compressed files can grow. The startup demo shown above uses a different, six-symbol sample.
+
+### Keyboard shortcuts
+
+| Default | Action |
+| --- | --- |
+| `Ctrl+O` | Open a source file or an ENTRELIS archive |
+| `Ctrl+B` | Count frequencies and build the tree |
+| `Ctrl+E` | Encode to a new binary archive |
+| `Ctrl+Shift+O` | Choose another archive and preview it |
+| `Ctrl+D` | Restore the selected archive, or choose one if none is open |
+
+**Settings** lets you change shortcuts, themes, startup behavior, folders, and station preferences. Launch `entrelis.exe --decompress "letter.huf"` to preview an archive directly, or `entrelis.exe --settings` to open Settings for one session.
+
+## Build from source
+
+The codec and CLI use standard C++20. The desktop app adds Qt 6 Widgets, Network, and Concurrent. Run the commands below from the repository root.
+
+### Windows desktop
+
+Use **Developer PowerShell for Visual Studio** with the x64 MSVC toolchain, Windows SDK, CMake 3.25+, Ninja, and a matching Qt 6.12.1 or newer Qt 6 MSVC kit. The development preset also needs Qt Test. Adjust the Qt path to your installation.
+
+```powershell
+$qt = 'C:\Qt\6.12.1\msvc2022_64'
+$env:CMAKE_PREFIX_PATH = $qt
+$env:Path = "$qt\bin;$env:Path"
+
+cmake --preset windows-x64-dev
+cmake --build --preset windows-x64-dev
+ctest --preset windows-x64-dev
+.\out\build\windows-x64-dev\entrelis.exe
+```
+
+### CLI without Qt
+
+A C++20 compiler, CMake 3.25+, and Ninja are sufficient for this build. The following commands also work with a single-configuration Ninja toolchain outside Windows.
+
+```sh
+cmake -S . -B out/build/cli -G Ninja -DCMAKE_BUILD_TYPE=Release -DENTRELIS_BUILD_GUI=OFF
+cmake --build out/build/cli
+```
+
+### Tests and offline builds
+
+The Windows development preset enables tests. For the CLI build, add `-DBUILD_TESTING=ON` to its configure command, rebuild, then run `ctest --test-dir out/build/cli --output-on-failure`.
+
+Test builds fetch GoogleTest v1.17.0 using Git on the first configure. To build offline, pass `-DFETCHCONTENT_SOURCE_DIR_GOOGLETEST="C:/path/to/googletest"` with a local copy of that version, or pass `-DBUILD_TESTING=OFF` to skip tests. The application itself runs offline.
+
+### Package a Windows release
+
+Use the same x64 developer shell and Qt paths as the desktop build. Delete an earlier `out/ENTRELIS-Windows` folder first so that no old files remain in the package.
+
+```powershell
+cmake -S . -B out/build/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+cmake --build out/build/release
+cmake --install out/build/release --prefix out/ENTRELIS-Windows
+cd out
+cmake -E tar cf ENTRELIS-Windows-x64.zip --format=zip ENTRELIS-Windows
+```
+
+Distribute the ZIP file or the entire `ENTRELIS-Windows` folder. It contains the desktop application, CLI, Qt libraries and plugins, sample files, and a [quick start guide](docs/QuickStart.txt). Windows needs the Microsoft Visual C++ x64 runtime. If it is missing, run `bin\vc_redist.x64.exe` from the package.
+
+## Command line
+
+Both builds produce `entrelis_cli`. This PowerShell example uses the CLI build. For the desktop preset, change `cli` in the executable path to `windows-x64-dev`. Use fresh output paths on each run.
+
+```powershell
+$cli = '.\out\build\cli\entrelis_cli.exe'
+& $cli analyze examples/input/station-letter.txt
+& $cli encode examples/input/station-letter.txt out/letter.huf
+& $cli decode out/letter.huf out/restored.txt
+cmake -E compare_files examples/input/station-letter.txt out/restored.txt
+```
+
+`analyze` prints the byte counts, canonical codes, and projected size without writing a file. `compare` prints a table that you can paste into a report. `decode` verifies the CRC32 before publishing the result. The final comparison exits with code `0` when the files match exactly.
+
+| Command | Purpose |
+| --- | --- |
+| `entrelis_cli analyze INPUT` | Inspect the file and estimate archive size |
+| `entrelis_cli encode INPUT ARCHIVE.huf` | Write a binary ENTRELIS archive |
+| `entrelis_cli decode ARCHIVE.huf OUTPUT [MAX_BYTES]` | Restore the original bytes with an optional output limit |
+| `entrelis_cli decode ARCHIVE.huf FOLDER [MAX_BYTES]` | Restore the file into a folder under its original name |
+| `entrelis_cli compare INPUT...` | Compare entropy, code length and archive size for several files |
+
+## Connect two stations
+
+Open two windows on the same computer. In **Network Center**, enter the following values and choose **Start listening** in each window.
+
+| Station | Listen address | Listen port | Peer address | Peer port |
+| --- | --- | ---: | --- | ---: |
+| A | `127.0.0.1` | 5000 | `127.0.0.1` | 5001 |
+| B | `127.0.0.1` | 5001 | `127.0.0.1` | 5000 |
+
+<img src="docs/images/network-center.png" alt="Network Center with connection settings, a two-way conversation showing the Huffman bits of each message, transfer progress and the received archive panel." width="100%">
+
+**Send a message.** Type in the **Message** field and press Enter. The text is Huffman coded, sent as a binary archive, then verified and decoded by the other station. Each entry shows its size before and after coding and its first bits.
+
+**Send a file.** Open or encode an archive in each window and choose **Send File**. Both transfers can run simultaneously. A successful send means the other station verified the archive. On receipt, choose **Inspect**, **Save .huf**, or **Save decoded payload**. Save anything you need before the next received archive replaces it.
+
+**Encrypt transfers.** Enter the same **Shared password** on both stations. Messages and archives are then protected with AES-256-GCM, and each station refuses transfers without the right password. Use a long password. Encryption requires Windows.
+
+To use two computers, bind each listener to its local LAN address and enter the other computer’s address as the peer. The listener starts off. Without a password, traffic is unencrypted and the sender is not authenticated, so use a trusted network.
+
+## Limits and common issues
+
+| Situation | What to check |
+| --- | --- |
+| The destination already exists | Pick a new path on a filesystem that supports hard links, such as NTFS. ENTRELIS preserves existing files. |
+| The archive fails verification | Use a `.huf` file made by ENTRELIS. Request a fresh copy if the length, padding, or CRC32 check fails. |
+| An older ENTRELIS cannot open an archive | New archives use format version 2. Update the other copy. This version still opens version 1 archives. |
+| A transfer is refused | Enter the same shared password on both stations, or clear it on both. |
+| The restored file is too large | The desktop and CLI default to 256 MiB of restored data. The CLI accepts an explicit byte limit as its last argument. |
+| A transfer fails | Each archive must fit within 16 MiB including its header. Check the receiver’s bound address and port. The transaction deadline is 30 seconds. |
+
+## Technical guides
+
+- [Architecture](docs/architecture.md) maps the CMake targets to the source directories.
+- [Huffman algorithm](docs/algorithm.md) explains deterministic tie-breaking, canonical codes, and edge cases.
+- [Binary format](docs/binary-format.md) specifies the header offsets, bit order, and validation rules.
+- [TCP protocol](docs/network-protocol.md) describes framing, encryption, acknowledgments, and timeouts.
+- [Compression results](docs/results.md) compares four English texts with the entropy limit.
+- [Desktop interface](docs/ui-design.md) covers the views, keyboard controls, and settings.
+- [Testing](docs/testing.md) covers the codec, file format, desktop workflows, and duplex transfers.

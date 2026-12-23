@@ -1,0 +1,63 @@
+# Huffman Codec Station
+
+By default the desktop opens in Compression Studio with an in-memory sample of 50 lines of ABRACADABRA. Its tables, tree, bits and archive preview come from the same byte codec and serializer as user files. Encode writes a new file. Load Sample creates a temporary source for the step-by-step workflow.
+
+Both themes use the native Windows frame, a botanical navigation rail and a single station menu in the top right. Qt embeds the rail artwork and stylesheet in the application. The banner, tree background, icons and file tile are drawn at runtime. The zoom indicator reflects the actual tree scale. A theme change preserves the current path, manual zoom and symbol filters.
+
+## Station menu and help
+
+Open the three-line button beside the theme switch to access file and codec actions, Settings, Walkthrough, About ENTRELIS, Reset and Exit. Menu commands share the toolbar's availability and customized shortcuts. **Switch page** marks the current workspace and includes the Activity Log toggle.
+
+**About ENTRELIS** shows the application version, runtime Qt version, archive format and size limits. **Walkthrough** opens from the station menu or About. Select a topic or move with Back, Next and the left and right arrow keys. The guide covers opening a source, building the tree, encoding, decompressing and transferring an archive. **Go to** opens the corresponding workspace. Browsing the guide and closing it with Escape leave the session unchanged.
+
+## Light theme
+
+The light theme keeps file content on white panels. The [shared palette](../src/ui/themes/StudioStyle.hpp) feeds both the [light stylesheet](../resources/styles/light.qss) and the custom-painted tree, file icons and charts.
+
+| Color | Hex | Main uses |
+| --- | --- | --- |
+| Pale Sky | `#C1DBE3` | Table headers, internal tree nodes, file tiles and incoming transfer progress |
+| Tea Green | `#C7DFC5` | Selected navigation and rows, completed steps, leaf nodes and savings |
+| Pine Teal | `#034C3C` | Navigation background, page headings, root node and tree toolbar |
+| Ash Brown | `#6F584B` | Branch digits, file metadata, hints and other secondary text |
+| Emerald Depths | `#12664F` | Primary actions, codewords, checkmarks and activity indicators |
+
+Leaf nodes use rounded capsules and internal nodes use circles. The workflow shows a checkmark for completed steps, and errors include a written explanation. On short windows, the light theme reduces panel padding to make more room for the two aligned tables.
+
+## Views
+
+| View | Behavior |
+| --- | --- |
+| Overview | Compare original, payload and archive bytes on a common scale. See how much space the complete archive saves or adds. Open an archive, load the sample or reset the session. |
+| Compression Studio | Drop a local file, build its tree, encode to disk and decode locally. The two tables initially align by descending count, breaking ties by byte value. Sort either table by clicking a column header. Select a row to trace its path. The report distinguishes payload savings from the full archive size. |
+| Decompression | Choose or drop an archive. Review its size, payload bits, restored byte count and CRC32. Preview up to 4 KiB, view the tree or save the entire restored file. Binary previews default to hex. |
+| Bit Inspector | Inspect the source preview, MSB-first bits, padding count and a hexadecimal dump of the header and payload. Export the code table as a `.tbl` file. |
+| Analytics | Sort byte counts, compare measured frequencies, and see entropy, average and maximum code lengths, and payload versus archive sizes. Before encoding, sizes are projections from the actual code lengths. |
+| Codebook | Filter and sort the canonical codewords, lengths, and contributed bit counts. |
+| Huffman Lab | Pan, zoom, fit and inspect the canonical tree. Left and right edges match the encoded 0 and 1 bits. Selecting a leaf reveals its codeword. |
+| Network Center | Start a listener, set the peer address and add an optional shared password. Exchange typed messages, or send a complete `.huf` and inspect or save a verified archive and its recovered bytes. The NRZ trace visualizes payload bits. Byte progress comes from the sockets. |
+| Settings | Change appearance, startup, folder suggestions, automatic analysis, station identity, logging, peer memory and keyboard shortcuts. Preferences persist locally. |
+
+On shorter windows the studio reduces spacing, adjusts the hex column count and prioritizes the tree and transfer controls. The separate Transmission Statistics panel appears when the studio has at least 1050 by 620 logical pixels. The receiver counts successful archive verifications. The sender counts positive acknowledgments and shows archive bytes per elapsed second in KiB/s, including verification time. Reset clears these session counters. Network Center retains transfer progress and the last outcome in compact layouts.
+
+Open File and file drops recognize `.huf` archives by extension. Open Archive can also select an archive with a different extension. The station verifies its contents and displays the original byte counts and stored codebook. A `.huf` embeds the code lengths and original CRC32 and always pads the final byte with zeros. The optional `.tbl` inspection export is tab-separated. Local decode and received decode save to a new file. Reset clears the workspace and stops its listener without deleting files saved by the user. **Activity Log** opens the event panel. **Hide log** reclaims vertical space without clearing events.
+
+## Messages
+
+Type in the **Message** field and press Enter or choose **Send**. The station Huffman codes the text in memory, sends it as one archive and waits for verification. Each entry in the conversation shows the decoded text, the size before and after coding, and the first bits of the payload. The text stays in the field if the transfer fails. Messages leave the open file and the last received archive unchanged. The conversation is kept in memory until Reset or exit.
+
+The line above the connection fields shows whether transfers are encrypted. It recommends a longer password below 12 characters. The password applies to new transfers in both directions and is never saved.
+
+## Direct decompression
+
+**Decompress** (default **Ctrl+D**) is available when idle, including at startup. It prompts for an archive if needed, then asks for a new output path. **Open Archive** (default **Ctrl+Shift+O**) opens a preview without prompting for an output. Drops on the Decompression page are treated as archives regardless of extension. The executable accepts a positional `.huf` path or `--decompress` with an optional archive path. These launches leave the startup preference intact.
+
+Opening an archive decodes it in temporary storage on a worker thread. Verification enforces the 256 MiB output limit and checks the header, bit stream, padding and CRC32 before exposing the result. Failed opens keep the previous selection and identify it in the warning. Canceling a save preserves the preview. A newly encoded local archive is verified when first saved as a restored file. Save uses the full recovered bytes and refuses to replace existing files. The save dialog suggests the original filename stored in the archive. If that file already exists, or the archive has no filename, it suggests a name ending in `-decoded`.
+
+## Station preferences
+
+- Startup choices take effect on the next launch. The `--settings` flag opens Settings for one launch. Theme changes apply immediately. The Start page and Log window lists mark the saved value with a check. Press Escape to keep it or Enter to apply the highlighted choice.
+- Folder choices set the initial location in file dialogs. Clear a path to use normal location suggestions. Unavailable paths fall back to those suggestions. Automatic analysis runs Build Tree after loading a source or sample. Saving always requires choosing a destination.
+- The station name appears in the local title and status area. Remote peer memory is optional. Turning it off removes the saved host and port while leaving the current fields intact. Listeners always start off.
+- The activity log holds up to 500 events in memory. Select how many recent matching entries to display, from 25 to 500, with 120 by default. Verbose logging includes payload bits and the original CRC32 after encoding.
+- Edit a shortcut with Ctrl, Alt or a function key. Clear the field to disable it. Duplicate assignments are rejected. Restore defaults asks for confirmation and resets preferences without clearing the workspace or stopping the listener.
