@@ -45,6 +45,8 @@ For an in-app guide, open the **☰** menu beside the theme switch and select **
 
 The archive carries the code table, CRC32 and original filename. You can restore it on another computer using just the archive.
 
+<img src="docs/images/decompression-dark.png" alt="Decompression workspace showing the verified station-letter archive, its restored text preview, and the Save restored file button." width="100%">
+
 ### Compress your own file
 
 1. In **Compression Studio**, choose **Open File** and select any text or binary file.
@@ -71,7 +73,7 @@ Use **Overview** to compare the complete archive with the input. Very short or a
 | `Ctrl+Shift+O` | Choose another archive and preview it |
 | `Ctrl+D` | Restore the selected archive, or choose one if none is open |
 
-**Settings** lets you change shortcuts, themes, startup behavior, folders, and station preferences. Launch `entrelis.exe --decompress "letter.huf"` to preview an archive directly, or `entrelis.exe --settings` to open Settings for one session.
+[**Settings**](docs/ui-design.md#station-preferences) lets you change shortcuts, themes, startup behavior, folders, and station preferences. Launch `entrelis.exe --decompress "letter.huf"` to preview an archive directly, or `entrelis.exe --settings` to open Settings for one session.
 
 ## Build from source
 
@@ -153,6 +155,8 @@ Open two windows on the same computer. In **Network Center**, enter the followin
 | B | `127.0.0.1` | 5001 | `127.0.0.1` | 5000 |
 
 **Send a message.** Type in the **Message** field and press Enter. The text is Huffman coded, sent as a binary archive, then verified and decoded by the other station. Each entry shows its size before and after coding and its first bits.
+
+<img src="docs/images/network-center-dark.png" alt="Network Center showing loopback connection settings and a verified two-way conversation with Huffman payload bits." width="100%">
 
 **Send a file.** Open or encode an archive in each window and choose **Send File**. Both transfers can run simultaneously. A successful send means the other station verified the archive. On receipt, choose **Inspect**, **Save .huf**, or **Save decoded payload**. Save anything you need before the next received archive replaces it.
 

@@ -56,6 +56,8 @@ Opening an archive decodes it in temporary storage on a worker thread. Verificat
 
 ## Station preferences
 
+<img src="images/settings-dark.png" alt="ENTRELIS Settings in dark mode, with appearance, startup, and station preferences." width="100%">
+
 - Startup choices take effect on the next launch. The `--settings` flag opens Settings for one launch. Theme changes apply immediately. The Start page and Log window lists mark the saved value with a check. Press Escape to keep it or Enter to apply the highlighted choice.
 - Folder choices set the initial location in file dialogs. Clear a path to use normal location suggestions. Unavailable paths fall back to those suggestions. Automatic analysis runs Build Tree after loading a source or sample. Saving always requires choosing a destination.
 - The station name appears in the local title and status area. Remote peer memory is optional. Turning it off removes the saved host and port while leaving the current fields intact. Listeners always start off.
