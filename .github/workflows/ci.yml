@@ -65,12 +65,14 @@ jobs:
           @('[Paths]', 'Prefix=..') | Set-Content "$qt\bin\qt.conf" -Encoding ascii
           "CMAKE_PREFIX_PATH=$qt" >> $env:GITHUB_ENV
           "$qt\bin" >> $env:GITHUB_PATH
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING=ON
-      - run: cmake --build build --parallel 4
-      - run: ctest --test-dir build --output-on-failure
+      # The runner repeats the repository name in its checkout path. Keep
+      # generated GoogleTest and Qt object paths below MSVC's path limit.
+      - run: cmake -S . -B "$env:RUNNER_TEMP/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING=ON
+      - run: cmake --build "$env:RUNNER_TEMP/build" --parallel 4
+      - run: ctest --test-dir "$env:RUNNER_TEMP/build" --output-on-failure
         env:
           QT_QPA_PLATFORM: offscreen
-      - run: cmake --install build --prefix dist/ENTRELIS-Windows
+      - run: cmake --install "$env:RUNNER_TEMP/build" --prefix dist/ENTRELIS-Windows
       - name: Package the desktop and CLI
         working-directory: dist
         run: |
