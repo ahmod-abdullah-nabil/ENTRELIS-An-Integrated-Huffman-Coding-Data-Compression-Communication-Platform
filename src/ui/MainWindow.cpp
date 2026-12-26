@@ -39,6 +39,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMessageBox>
 #include <QResizeEvent>
 #include <QMimeData>
 #include <QPainter>
@@ -65,6 +66,12 @@ using application::VerifiedArchive;
 using networking::ArchiveLink;
 using networking::SessionCipher;
 constexpr int decoderIndex = 8;
+
+struct SaveTarget
+{
+    QString path;
+    format::Replacement replacement;
+};
 
 QLabel* label(const QString& text, const char* role = "muted")
 {
@@ -223,7 +230,9 @@ private:
     void openArchive(bool saveAfter = false);
     void analyze();
     void encode();
-    void decode(bool received);
+    SaveTarget chooseOutput(const QString& title, const QString& suggested, const QString& filter,
+        const QString& suffix = {});
+    void decode(bool received, bool binaryCopy = false);
     void send();
     void sendMessage();
     void transmit(const QString& host, quint16 port, const QByteArray& archive);
@@ -314,6 +323,7 @@ private:
     QSpinBox* listenPort_{};
     QPushButton* listen_{};
     QPushButton* decodeReceived_{};
+    QPushButton* binaryReceived_{};
     QPushButton* saveIncoming_{};
     QPushButton* inspectIncoming_{};
     QElapsedTimer transferTime_;
@@ -543,14 +553,26 @@ Station::Station(MainWindow& window) : QWidget(&window)
     restoreLayout->addWidget(decoder_);
     connect(decoder_, &DecoderPage::chooseArchive, this, [this] { openArchive(); });
     connect(decoder_, &DecoderPage::saveFile, this, [this] { decode(false); });
+    connect(decoder_, &DecoderPage::saveBinary, this, [this] { decode(false, true); });
     auto* labLayout = new QVBoxLayout(pages_->widget(3));
     labLayout->setContentsMargins(18, 14, 18, 14);
     lab_ = new LabPage;
     labLayout->addWidget(lab_);
+    connect(lab_, &LabPage::saveBinary, this, [this](QByteArray bytes) {
+        const auto target = chooseOutput(tr("Save decoded bytes"), "playground-decoded.bin", tr("Binary files (*.bin)"), "bin");
+        if (target.path.isEmpty()) { return; }
+        job(tr("Saving decoded bytes…"), [bytes, target] {
+            application::saveBytes(bytes, target.path, target.replacement);
+            return bytes.size();
+        }, [this, target](qsizetype size) {
+            status(tr("Saved %1 decoded bytes to %2").arg(size).arg(QDir::toNativeSeparators(target.path)));
+        });
+    });
     connect(decoder_, &DecoderPage::inspectTree, this, [this] {
         lab_->showExplorer();
         pages_->setCurrentIndex(3);
     });
+    connect(decoder_, &DecoderPage::inspectCodes, this, [this] { pages_->setCurrentIndex(2); });
     buildWorkspace(pages_->widget(5));
     buildOverview(pages_->widget(6));
     QList<QAction*> shortcuts;
@@ -593,7 +615,13 @@ Station::Station(MainWindow& window) : QWidget(&window)
             auto* note = label(tr("Frequent bytes get shorter prefix codes. The archive also stores code lengths and CRC32, so the receiver can reconstruct the codes and check the decoded bytes."));
             note->setWordWrap(true);
             explanation->addWidget(note);
-        } else { layout->addWidget(analyses_[i]); }
+        } else {
+            layout->addWidget(analyses_[i]);
+            connect(analyses_[i], &CompressionAnalysis::inspectSymbol, this, [this](int symbol) {
+                pages_->setCurrentIndex(3);
+                lab_->showExplorer(symbol);
+            });
+        }
     }
     buildTransfer(pages_->widget(4));
     const auto savePeer = [this] { preferences::rememberEndpoint(peer_->text(), peerPort_->value()); };
@@ -1005,8 +1033,13 @@ void Station::buildTransfer(QWidget* page)
     saveIncoming_ = button(*receivedActions, tr("Save .huf"), "saveReceived");
     connect(inspectIncoming_, &QPushButton::clicked, this, [this] { inspectArchive(*received_); });
     connect(saveIncoming_, &QPushButton::clicked, this, &Station::saveIncoming);
-    decodeReceived_ = button(*receiver, tr("Save decoded payload"), "decodeReceived");
+    auto* decodedActions = new QHBoxLayout;
+    receiver->addLayout(decodedActions);
+    decodeReceived_ = button(*decodedActions, tr("Save decoded"), "decodeReceived");
+    binaryReceived_ = button(*decodedActions, tr("Save .bin"), "saveReceivedBinary");
+    binaryReceived_->setToolTip(tr("Save the complete decoded payload as a binary file."));
     connect(decodeReceived_, &QPushButton::clicked, this, [this] { decode(true); });
+    connect(binaryReceived_, &QPushButton::clicked, this, [this] { decode(true, true); });
     connect(listen_, &QPushButton::clicked, this, [this] {
         if (link_->port()) {
             link_->stop();
@@ -1076,8 +1109,9 @@ void Station::update()
     const std::array enabled{idle, idle, idle && (demo_ || !sourcePath_.isEmpty()), idle && bool(report_) && !opened_,
         idle, idle && !archivePath_.isEmpty(), idle && !receiving_};
     decoder_->setAvailable(idle);
+    lab_->setSaveAvailable(idle);
     tools_[4]->setToolTip(archivePath_.isEmpty() ? tr("Choose a .huf archive and restore its contents")
-        : tr("Restore %1 to a new file").arg(QFileInfo(archivePath_).fileName()));
+        : tr("Restore %1 to disk").arg(QFileInfo(archivePath_).fileName()));
     const std::size_t next = !idle ? tools_.size() : !archivePath_.isEmpty() ? 4 : report_ ? 3 : !sourcePath_.isEmpty() ? 2 : 0;
     for (std::size_t i = 0; i < tools_.size(); ++i) {
         tools_[i]->setEnabled(enabled[i]);
@@ -1156,7 +1190,7 @@ void Station::update()
     listen_->setEnabled(!receiving_);
     bind_->setEnabled(!listening);
     listenPort_->setEnabled(!listening);
-    for (auto* action : {decodeReceived_, inspectIncoming_, saveIncoming_}) {
+    for (auto* action : {decodeReceived_, binaryReceived_, inspectIncoming_, saveIncoming_}) {
         action->setEnabled(idle && received_.has_value() && !receiving_);
     }
 }
@@ -1251,15 +1285,52 @@ void Station::inspectArchive(const VerifiedArchive& result)
     update();
 }
 
+SaveTarget Station::chooseOutput(const QString& title, const QString& suggested, const QString& filter,
+    const QString& suffix)
+{
+    QFileDialog dialog(this, title, settings_->suggestedOutput(suggested), filter);
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setDefaultSuffix(suffix);
+    // Confirm the final path once, after resolving its extension.
+    dialog.setOption(QFileDialog::DontConfirmOverwrite);
+    if (dialog.exec() != QDialog::Accepted) { return {}; }
+    const auto path = dialog.selectedFiles().value(0);
+    if (!QFileInfo::exists(path)) { return {path, {}}; }
+
+    try {
+        const auto existing = format::ExistingFile::inspect(application::filePath(path));
+        QMessageBox prompt(QMessageBox::Warning, tr("Replace existing file?"), {}, QMessageBox::NoButton, this);
+        prompt.setOption(QMessageBox::Option::DontUseNativeDialog);
+        prompt.setObjectName("confirmReplace");
+        prompt.setPalette(palette());
+        prompt.setIconPixmap(artwork(Glyph::Warning, QColor(darkTheme(*this) ? "#ffcf70" : "#985511"), 34));
+        prompt.setTextFormat(Qt::PlainText);
+        prompt.setText(tr("Replace “%1”?").arg(QFileInfo(path).fileName()));
+        // Qt can wrap a long path at forward slashes without isolating the drive letter.
+        prompt.setInformativeText(tr("Replacing this file will erase its current contents.\n\n%1")
+            .arg(QDir::fromNativeSeparators(path)));
+        auto* replace = new QPushButton(tr("Replace"));
+        replace->setObjectName("replaceFile");
+        prompt.addButton(replace, QMessageBox::DestructiveRole);
+        prompt.addButton(QMessageBox::Cancel);
+        prompt.setDefaultButton(QMessageBox::Cancel);
+        prompt.setEscapeButton(QMessageBox::Cancel);
+        prompt.exec();
+        if (prompt.clickedButton() == replace) { return {path, existing}; }
+    } catch (const std::exception& error) {
+        QMessageBox::warning(this, tr("Cannot replace file"), QString::fromUtf8(error.what()));
+    }
+    return {};
+}
+
 void Station::saveIncoming()
 {
     const auto snapshot = *received_;
-    const auto destination = QFileDialog::getSaveFileName(this, tr("Save verified archive"), settings_->suggestedOutput("received.huf"),
-        tr("Huffman archives (*.huf)"), nullptr, QFileDialog::DontConfirmOverwrite);
-    if (destination.isEmpty()) { return; }
-    job(tr("Saving received archive..."), [snapshot, destination] {
-        application::saveReceivedArchive(snapshot, destination);
-        return QFileInfo(destination).fileName();
+    const auto target = chooseOutput(tr("Save verified archive"), "received.huf", tr("Huffman archives (*.huf)"), "huf");
+    if (target.path.isEmpty()) { return; }
+    job(tr("Saving received archive..."), [snapshot, target] {
+        application::saveReceivedArchive(snapshot, target.path, target.replacement);
+        return QFileInfo(target.path).fileName();
     }, [this](const QString& name) { status(tr("Saved %1").arg(name)); });
 }
 
@@ -1280,12 +1351,11 @@ void Station::encode()
 {
     const auto basename = demo_ ? QStringLiteral("sample.huf") : QFileInfo(sourcePath_).completeBaseName() + ".huf";
     const auto suggested = (demo_ || sampleStorage_) ? QDir::home().filePath(basename) : QDir(QFileInfo(sourcePath_).absolutePath()).filePath(basename);
-    const auto destination = QFileDialog::getSaveFileName(this, tr("Save Huffman archive"), settings_->suggestedOutput(suggested), tr("Huffman archives (*.huf)"),
-        nullptr, QFileDialog::DontConfirmOverwrite);
-    if (destination.isEmpty()) { return; }
-    job(tr("Encoding archive..."), [path = sourcePath_, storage = sampleStorage_, destination] {
-        return application::encodeFile(path, destination);
-    }, [this, destination](const format::CompressionSnapshot& result) {
+    const auto target = chooseOutput(tr("Save Huffman archive"), suggested, tr("Huffman archives (*.huf)"), "huf");
+    if (target.path.isEmpty()) { return; }
+    job(tr("Encoding archive..."), [path = sourcePath_, storage = sampleStorage_, target] {
+        return application::encodeFile(path, target.path, target.replacement);
+    }, [this, destination = target.path](const format::CompressionSnapshot& result) {
         report_ = result;
         archivePath_ = destination;
         decoder_->showArchive(destination, *report_, {}, false);
@@ -1297,7 +1367,7 @@ void Station::encode()
     });
 }
 
-void Station::decode(bool received)
+void Station::decode(bool received, bool binaryCopy)
 {
     if (!received && archivePath_.isEmpty()) {
         openArchive(true);
@@ -1313,22 +1383,20 @@ void Station::decode(bool received)
         const bool binary = snapshot && (snapshot->preview.contains('\0') || !snapshot->preview.isValidUtf8());
         suffix = binary ? "bin" : "txt";
     }
-    auto suggested = settings_->suggestedOutput(original.fileName());
-    if (original.fileName().isEmpty() || QFileInfo::exists(suggested)) {
-        suggested = settings_->suggestedOutput(name + "-decoded." + suffix);
-    }
-    const auto destination = QFileDialog::getSaveFileName(this, tr("Save restored file"), suggested, tr("All files (*)"),
-        nullptr, QFileDialog::DontConfirmOverwrite);
-    if (destination.isEmpty()) { return; }
+    const auto suggested = original.fileName().isEmpty() ? name + "-decoded." + suffix : original.fileName();
+    const auto target = binaryCopy
+        ? chooseOutput(tr("Save decoded bytes"), name + "-decoded.bin", tr("Binary files (*.bin)"), "bin")
+        : chooseOutput(tr("Save restored file"), suggested, tr("All files (*)"));
+    if (target.path.isEmpty()) { return; }
     if (!received) {
         pages_->setCurrentIndex(decoderIndex);
         decoder_->showMessage(tr("Saving restored file…"));
     }
-    job(tr("Saving restored file…"), [snapshot, path = archivePath_, destination] {
+    job(tr("Saving restored file…"), [snapshot, path = archivePath_, target] {
         const auto result = snapshot ? *snapshot : application::verifyArchive(path);
-        application::saveRecovered(result, destination);
+        application::saveRecovered(result, target.path, target.replacement);
         return result;
-    }, [this, destination, received](const VerifiedArchive& result) {
+    }, [this, destination = target.path, received](const VerifiedArchive& result) {
         if (!received) {
             decoded_ = true;
             decoder_->showArchive(archivePath_, *result.report, result.preview, true);
@@ -1457,12 +1525,11 @@ void Station::receive(quint64 ticket, const QByteArray& archive)
 
 void Station::exportTable()
 {
-    const auto path = QFileDialog::getSaveFileName(this, tr("Export code table"), settings_->suggestedOutput("codes.tbl"),
-        tr("Code tables (*.tbl)"), nullptr, QFileDialog::DontConfirmOverwrite);
-    if (path.isEmpty()) { return; }
-    job(tr("Exporting code table..."), [report = report_, path] {
-        application::exportCodes(*report, path);
-        return QFileInfo(path).fileName();
+    const auto target = chooseOutput(tr("Export code table"), "codes.tbl", tr("Code tables (*.tbl)"), "tbl");
+    if (target.path.isEmpty()) { return; }
+    job(tr("Exporting code table..."), [report = report_, target] {
+        application::exportCodes(*report, target.path, target.replacement);
+        return QFileInfo(target.path).fileName();
     }, [this](const QString& name) { status(tr("Exported %1").arg(name)); });
 }
 

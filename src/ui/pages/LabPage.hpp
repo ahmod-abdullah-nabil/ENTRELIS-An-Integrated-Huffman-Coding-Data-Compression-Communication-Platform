@@ -14,11 +14,16 @@ class Playground;
 
 class LabPage final : public QWidget
 {
+    Q_OBJECT
 public:
     LabPage();
-    void showExplorer();
+    void showExplorer(int symbol = -1);
     void setReport(const format::CompressionSnapshot& report);
     void refreshTheme();
+    void setSaveAvailable(bool available);
+
+signals:
+    void saveBinary(const QByteArray& bytes);
 
 private:
     QPushButton* explorerTab_;

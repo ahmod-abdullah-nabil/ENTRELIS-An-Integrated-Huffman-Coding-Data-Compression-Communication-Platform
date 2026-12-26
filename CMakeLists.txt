@@ -65,6 +65,8 @@ if(ENTRELIS_BUILD_GUI)
         src/ui/pages/StudioPage.hpp
         src/ui/themes/StudioStyle.cpp
         src/ui/themes/StudioStyle.hpp
+        src/ui/widgets/CodeCellDelegate.cpp
+        src/ui/widgets/CodeCellDelegate.hpp
         src/ui/widgets/CompressionViews.cpp
         src/ui/widgets/CompressionViews.hpp
         src/ui/widgets/PanelSplitter.cpp

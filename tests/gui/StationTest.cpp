@@ -2,6 +2,8 @@
 #include "ui/themes/StudioStyle.hpp"
 #include "application/services/StationFiles.hpp"
 #include "application/services/HuffmanLab.hpp"
+#include "application/services/Inspection.hpp"
+#include "ui/widgets/CompressionViews.hpp"
 #include "core/coding/HuffmanDecoder.hpp"
 
 #include <QAction>
@@ -84,6 +86,36 @@ void writeFile(const QString& path, const QByteArray& contents)
     QCOMPARE(file.write(contents), contents.size());
 }
 
+void selectOccupiedFile(QPushButton* button, const QString& path, bool replace)
+{
+    bool prompted = false;
+    bool themed = false;
+    QTimer timer;
+    QObject::connect(&timer, &QTimer::timeout, [&] {
+        auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        if (!box) { return; }
+        timer.stop();
+        auto* confirm = box->findChild<QPushButton*>("replaceFile");
+        prompted = confirm && box->text().contains(QFileInfo(path).fileName()) &&
+            box->defaultButton() == box->button(QMessageBox::Cancel);
+        const bool dark = button->window()->property("stationDark").toBool();
+        const auto surface = box->grab().toImage().pixelColor(3, 3);
+        themed = surface == QColor(dark ? "#142331" : "#ffffff");
+        for (auto* label : box->findChildren<QLabel*>()) {
+            if (label->text().isEmpty()) { continue; }
+            const int foreground = label->palette().color(QPalette::WindowText).lightness();
+            themed = themed && (dark ? foreground - surface.lightness() : surface.lightness() - foreground) > 120;
+        }
+        capturePopup(box, dark ? "replace-dark" : "replace-light");
+        if (replace && prompted) { confirm->click(); }
+        else { QTest::keyClick(box, Qt::Key_Escape); }
+    });
+    timer.start(20);
+    selectFile(button, path);
+    QVERIFY(prompted);
+    QVERIFY2(themed, "Replacement prompt must paint legible text on the active theme's surface");
+}
+
 // Layout changes arrive in several queued passes. Wait until the height stops changing.
 int settledHeight(QWidget* widget)
 {
@@ -141,6 +173,8 @@ private slots:
     void renderStudio();
     void labFollowsTheCodec();
     void labPlaybackAndBitEditing();
+    void animatesMergesAndTracesIndividualBits();
+    void inspectsCanonicalContributions();
     void renderDemo();
     void resizesStudioAndRestoresOnlyTheLayout();
     void resizesOtherWorkspacesAndLog();
@@ -156,6 +190,7 @@ private slots:
     void decompressesStandaloneArchiveFromToolbar();
     void startsOnDecompressionAndKeepsTheLastVerifiedFile();
     void cancelsDirectSaveAndRetriesWithoutOverwrite();
+    void replacesArchivesAndTablesOnlyAfterConfirmation();
     void dropsBinaryArchiveAndRejectsDamagedCopy();
     void reopensEnglishArchiveAndInspectsTheStoredCodebook();
     void sampleUsesTheRealCodec();
@@ -504,6 +539,73 @@ void StationTest::labFollowsTheCodec()
     QVERIFY_EXCEPTION_THROWN(application::encodePlayground(QString(257, QChar(0xE9))), std::length_error);
 }
 
+void StationTest::inspectsCanonicalContributions()
+{
+    using namespace entrelis;
+    MainWindow window;
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(1320, 810);
+    window.show();
+    window.findChild<QPushButton*>("nav2")->click();
+    auto* table = window.findChild<QTableView*>("compressionCodeTable");
+    auto* filter = window.findChild<QLineEdit*>("codeFilter");
+    auto* details = window.findChild<QLabel*>("contributionDetails");
+    auto* trace = window.findChild<QPushButton*>("traceCode");
+    QVERIFY(table && filter && details && trace);
+    auto* model = table->model();
+    QCOMPARE(model->columnCount(), 6);
+    QCOMPARE(model->rowCount(), 6);
+    QCOMPARE(model->index(0, 0).data().toString(), "A");
+    QVERIFY(details->text().contains("250 × 1 = 250 bits"));
+    quint64 total = 0;
+    for (int i = 0; i < model->rowCount(); ++i) {
+        const auto amount = model->index(i, 5).data().toULongLong();
+        QCOMPARE(amount, model->index(i, 2).data().toULongLong() * model->index(i, 4).data().toUInt());
+        total += amount;
+    }
+    QCOMPARE(total, 1400ull);
+    capturePopup(&window, "codebook");
+    table->sortByColumn(5, Qt::DescendingOrder);
+    QCOMPARE(model->index(0, 5).data().toULongLong(), 300ull);
+    for (const auto* query : {"A", "65", "0", "0x41"}) {
+        filter->setText(query);
+        QCOMPARE(model->rowCount(), 1);
+        QCOMPARE(model->index(0, 1).data().toUInt(), 65u);
+    }
+    filter->setText("missing");
+    QCOMPARE(model->rowCount(), 0);
+    QVERIFY(!trace->isEnabled());
+    filter->setText("0x42");
+    QCOMPARE(model->rowCount(), 1);
+    QVERIFY(details->text().contains("100 × 3 = 300 bits"));
+    QVERIFY(details->text().contains("21.4%"));
+    filter->clear();
+    window.findChild<QPushButton*>("toggleTheme")->click();
+    capturePopup(&window, "codebook-other-theme");
+    filter->setText("line feed");
+    trace->click();
+    auto* tree = window.findChild<QGraphicsView*>("labTree");
+    QVERIFY(tree->isVisible());
+    QCOMPARE(tree->scene()->selectedItems().size(), 1);
+    QCOMPARE(tree->scene()->selectedItems().first()->data(2).toInt(), 10);
+
+    auto report = std::make_shared<format::CompressionReport>();
+    report->originalSize = report->payloadBits = report->frequencies[0] = 3;
+    report->codes[0] = {0};
+    report->codes[255] = {1};
+    QVERIFY(application::hasVerifiedCodebook(*report));
+    ui::CompressionAnalysis archive(nullptr, ui::CompressionAnalysis::View::Codes);
+    archive.setReport(report);
+    auto* stored = archive.findChild<QTableView*>()->model();
+    QCOMPARE(stored->rowCount(), 2);
+    QCOMPARE(stored->index(1, 1).data().toUInt(), 255u);
+    QCOMPARE(stored->index(1, 5).data().toUInt(), 0u);
+    report->codes[255] = {0};
+    QVERIFY(!application::hasVerifiedCodebook(*report));
+    archive.setReport({});
+    QCOMPARE(stored->rowCount(), 0);
+}
+
 void StationTest::labPlaybackAndBitEditing()
 {
     MainWindow window;
@@ -550,13 +652,26 @@ void StationTest::labPlaybackAndBitEditing()
     QCOMPARE(bits->extraSelections().first().cursor.selectedText(), "110");
     QCOMPARE(window.findChild<QGraphicsView*>("playgroundTree")->scene()->selectedItems().first()->data(2).toInt(), 'B');
     capturePopup(&window, "playground-small");
+    auto* codes = window.findChild<QTableView*>("playgroundCodes");
+    QVERIFY(codes && codes->isVisible());
+    QCOMPARE(codes->currentIndex().siblingAtColumn(1).data().toInt(), 'B');
+    const auto first = codes->model()->index(0, 0);
+    codes->scrollTo(first);
+    QTest::mouseClick(codes->viewport(), Qt::LeftButton, {}, codes->visualRect(first).center());
+    QCOMPARE(output->extraSelections().first().cursor.selectedText(), "A");
     input->setPlainText("ABBA");
     QCOMPARE(bits->toPlainText(), "0110");
     bits->setPlainText("1 0\n1");
     QCOMPARE(output->toPlainText(), "BAB");
     QVERIFY(!hasError());
+    QTemporaryDir folder;
+    auto* saveBytes = button("savePlaygroundBinary");
+    selectFile(saveBytes, folder.filePath("edited"));
+    QTRY_VERIFY(saveBytes->isEnabled());
+    QCOMPARE(entrelis::application::readPrefix(folder.filePath("edited.bin"), 100), QByteArray("BAB"));
     bits->setPlainText("01R");
     QVERIFY(hasError());
+    QVERIFY(!saveBytes->isEnabled());
     button("resetBits")->click();
     QCOMPARE(output->toPlainText(), "ABBA");
     QVERIFY(!hasError());
@@ -576,6 +691,82 @@ void StationTest::labPlaybackAndBitEditing()
     button("labExplorer")->click();
     QVERIFY(window.findChild<QGraphicsView*>("labTree")->isVisible());
     QVERIFY(window.findChild<QLabel*>("archiveChange")->text().contains("62.17%"));
+}
+
+void StationTest::animatesMergesAndTracesIndividualBits()
+{
+    MainWindow window;
+    window.setAttribute(Qt::WA_DontShowOnScreen);
+    window.resize(1380, 820);
+    window.show();
+    const auto click = [&](const char* name) { window.findChild<QPushButton*>(name)->click(); };
+    click("nav3");
+    click("labConstruction");
+    if (!window.property("stationDark").toBool()) { click("toggleTheme"); }
+    auto* rise = window.findChild<QVariantAnimation*>("mergeRise");
+    auto* merge = window.findChild<QSlider*>("mergePosition");
+    auto* queue = window.findChild<QWidget*>("mergeQueue");
+    auto* forest = window.findChild<QGraphicsView*>("mergeForest");
+    QVERIFY(rise && merge && queue && forest);
+    merge->setValue(3);
+    click("mergePlay");
+    click("mergePlay");
+    QCOMPARE(rise->state(), QAbstractAnimation::Paused);
+    rise->setCurrentTime(465);
+    const auto moving = forest->viewport()->grab().toImage();
+    capturePopup(&window, "merge-branches");
+    click("mergeSpeed");
+    QCOMPARE(rise->state(), QAbstractAnimation::Paused);
+    QVERIFY(qAbs(rise->currentTime() - 233) <= 1);
+    rise->setCurrentTime(585);
+    QVERIFY(forest->viewport()->grab().toImage() != moving);
+    capturePopup(&window, "merge-parent");
+    click("mergePlay");
+    QTRY_VERIFY(window.findChild<QGraphicsView*>("lessonTree")->isVisible());
+    QCOMPARE(merge->value(), merge->maximum());
+    QCOMPARE(rise->state(), QAbstractAnimation::Stopped);
+
+    click("labPlayground");
+    auto* motion = window.findChild<QVariantAnimation*>("byteTrace");
+    auto* bits = window.findChild<QPlainTextEdit*>("labBits");
+    auto* trace = window.findChild<QLabel*>("labTrace");
+    auto* position = window.findChild<QSlider*>("bytePosition");
+    QVERIFY(motion && bits && trace && position);
+    bits->setPlainText("1 1\n0  0");
+    click("bytePlay");
+    click("bytePlay");
+    QCOMPARE(motion->state(), QAbstractAnimation::Paused);
+    motion->setCurrentTime(520);
+    QCOMPARE(bits->extraSelections().size(), 2);
+    QCOMPARE(bits->extraSelections().last().cursor.selectionStart(), 2);
+    QVERIFY(trace->text().contains("Bit 2 of 3"));
+    capturePopup(&window, "trace-right");
+    click("toggleTheme");
+    QCOMPARE(motion->currentTime(), 520);
+    motion->setCurrentTime(820);
+    QCOMPARE(bits->extraSelections().last().cursor.selectionStart(), 4);
+    QVERIFY(trace->text().contains("Left"));
+    capturePopup(&window, "trace-left");
+    motion->setCurrentTime(1100);
+    QCOMPARE(bits->extraSelections().size(), 1);
+    QVERIFY(trace->text().contains("Leaf reached"));
+    click("bytePlay");
+    QTRY_COMPARE(position->value(), 1);
+    click("labConstruction");
+    QCOMPARE(motion->state(), QAbstractAnimation::Paused);
+    click("labPlayground");
+    position->setValue(0);
+    QCOMPARE(motion->state(), QAbstractAnimation::Stopped);
+    click("bytePlay");
+    bits->setPlainText("1");
+    QCOMPARE(motion->state(), QAbstractAnimation::Stopped);
+    QVERIFY(bits->extraSelections().isEmpty());
+    bits->setPlainText("0");
+    click("byteSpeed");
+    click("byteSpeed");
+    click("bytePlay");
+    QTRY_COMPARE(motion->state(), QAbstractAnimation::Stopped);
+    QCOMPARE(window.findChild<QPlainTextEdit*>("labOutput")->toPlainText(), "A");
 }
 
 void StationTest::renderDemo()
@@ -602,7 +793,7 @@ void StationTest::renderDemo()
             auto* rise = window.findChild<QVariantAnimation*>("mergeRise");
             rise->pause();
             for (int frame = 0; frame < 6; ++frame) {
-                rise->setCurrentTime(frame * 42);
+                rise->setCurrentTime(frame * rise->duration() / 6);
                 capture(QString("rise%1-%2").arg(i).arg(frame), 1);
             }
             rise->stop();
@@ -695,6 +886,8 @@ void StationTest::renderStudio()
     capture("restored-dark");
     window.resize(1040, 690);
     capture("restored-small");
+    window.findChild<QPushButton*>("inspectArchiveCodes")->click();
+    capture("archive-codes");
 
     theme->click();
     MainWindow peer;
@@ -851,6 +1044,14 @@ void StationTest::exchangesEnglishFilesInBothDirections()
         QVERIFY(expected.open(QIODevice::ReadOnly));
         QVERIFY(actual.open(QIODevice::ReadOnly));
         QCOMPARE(actual.readAll(), expected.readAll());
+        auto* binary = station.findChild<QPushButton*>("saveReceivedBinary");
+        QTRY_VERIFY(binary->isEnabled());
+        const auto bytes = output + ".bin";
+        writeFile(bytes, "old");
+        selectOccupiedFile(binary, bytes, true);
+        QTRY_VERIFY(binary->isEnabled());
+        QVERIFY(expected.seek(0));
+        QCOMPARE(entrelis::application::readPrefix(bytes, expected.size() + 1), expected.readAll());
     };
     checkReceipt(north, chapter, "received-at-north.txt");
     checkReceipt(south, letter, "received-at-south.txt");
@@ -893,8 +1094,8 @@ void StationTest::buildsBeforeWritingAndRoundTripsAcrossTwoStations()
     auto* tree = sender.findChild<QGraphicsView*>();
     QVERIFY(table && tree);
     QCOMPARE(table->model()->rowCount(), 3);
-    QCOMPARE(table->model()->index(0, 2).data().toString(), QStringLiteral("0"));
-    QCOMPARE(table->model()->index(0, 4).data().toULongLong(), 3ull);
+    QCOMPARE(table->model()->index(0, 3).data().toString(), QStringLiteral("0"));
+    QCOMPARE(table->model()->index(0, 5).data().toULongLong(), 3ull);
     QVERIFY(!tree->scene()->items().isEmpty());
     selectFile(encode, archive);
     QTRY_VERIFY(QFile::exists(archive));
@@ -995,6 +1196,10 @@ void StationTest::reopensEnglishArchiveAndInspectsTheStoredCodebook()
     QTRY_VERIFY(decode->isEnabled());
     QCOMPARE(codes->model()->rowCount(), 6);
     QCOMPARE(station.findChild<QPlainTextEdit*>("studioBits")->toPlainText(), expected);
+    station.findChild<QPushButton*>("inspectArchiveCodes")->click();
+    auto* restored = station.findChild<QTableView*>("compressionCodeTable");
+    QVERIFY(restored->isVisible());
+    QCOMPARE(restored->model()->rowCount(), 6);
     QVERIFY(station.findChild<QPlainTextEdit*>("studioHex")->toPlainText().contains("45 4E 54 52"));
     selectFile(decode, recovered);
     QTRY_VERIFY(decode->isEnabled());
@@ -1128,15 +1333,52 @@ void StationTest::cancelsDirectSaveAndRetriesWithoutOverwrite()
     QTRY_VERIFY(!cancel.isActive());
     QVERIFY(restore->isEnabled());
     QVERIFY(!QFile::exists(destination));
-    selectFile(restore, occupied);
+    selectOccupiedFile(restore, occupied, false);
     QTRY_VERIFY(restore->isEnabled());
-    QVERIFY(window.findChild<QLabel*>("decodeMessage")->text().contains("Could not save"));
+    QVERIFY(window.findChild<QLabel*>("decodeMessage")->text().contains("verified"));
     QFile unchanged(occupied);
     QVERIFY(unchanged.open(QIODevice::ReadOnly));
     QCOMPARE(unchanged.readAll(), QByteArray("preserve"));
+    unchanged.close();
+    selectOccupiedFile(restore, occupied, true);
+    QTRY_VERIFY(restore->isEnabled());
+    QVERIFY(QFileInfo::exists(occupied));
+    QCOMPARE(QFileInfo(occupied).size(), 0);
     selectFile(restore, destination);
     QTRY_VERIFY(QFile::exists(destination));
     QCOMPARE(QFileInfo(destination).size(), 0);
+}
+
+void StationTest::replacesArchivesAndTablesOnlyAfterConfirmation()
+{
+    using namespace entrelis::application;
+    QTemporaryDir folder;
+    const auto archive = folder.filePath("sample.huf");
+    const auto table = folder.filePath("sample.tbl");
+    writeFile(archive, "old");
+    writeFile(table, "old");
+    MainWindow window;
+    window.show();
+    auto* encode = window.findChild<QPushButton*>("encodeArchive");
+    selectOccupiedFile(encode, archive, false);
+    QCOMPARE(readPrefix(archive, 100), "old");
+    window.findChild<QPushButton*>("toggleTheme")->click();
+    selectOccupiedFile(encode, archive, true);
+    QTRY_VERIFY(encode->isEnabled());
+    QCOMPARE(verifyArchive(archive).preview, sampleText());
+    auto* exportTable = window.findChild<QPushButton*>("exportCodeTable");
+    selectOccupiedFile(exportTable, table, true);
+    QTRY_VERIFY(exportTable->isEnabled());
+    QVERIFY(readPrefix(table, 100).startsWith("byte\tfrequency\tlength"));
+    auto* binary = window.findChild<QPushButton*>("saveDecodedBinary");
+    const auto output = folder.filePath("sample-decoded.bin");
+    selectFile(binary, output);
+    QTRY_VERIFY(binary->isEnabled());
+    QCOMPARE(readPrefix(output, 1000), sampleText());
+    selectOccupiedFile(binary, archive, true);
+    QTRY_VERIFY(binary->isEnabled());
+    QVERIFY(window.findChild<QLabel*>("decodeMessage")->text().contains("Could not save"));
+    QCOMPARE(verifyArchive(archive).preview, sampleText());
 }
 
 void StationTest::dropsBinaryArchiveAndRejectsDamagedCopy()
@@ -1147,6 +1389,7 @@ void StationTest::dropsBinaryArchiveAndRejectsDamagedCopy()
     const auto recovered = folder.filePath("restored.bin");
     QByteArray data;
     for (int i = 0; i < 256; ++i) { data.append(char(i)); }
+    data = data.repeated(300);
     writeFile(source, data);
     entrelis::application::encodeFile(source, archive);
     MainWindow window;
@@ -1158,6 +1401,14 @@ void StationTest::dropsBinaryArchiveAndRejectsDamagedCopy()
     QVERIFY(window.findChild<QPushButton*>("restoreHex")->isChecked());
     QVERIFY(window.findChild<QPlainTextEdit*>("restoredFilePreview")->toPlainText().contains("00 01 02 03"));
     QVERIFY(window.findChild<QLabel*>("restoredFileLocation")->text().contains("data.bin"));
+    auto* binary = window.findChild<QPushButton*>("saveDecodedBinary");
+    const auto output = folder.filePath("full.bin");
+    writeFile(output, "preserve");
+    selectOccupiedFile(binary, output, false);
+    QCOMPARE(entrelis::application::readPrefix(output, data.size()), "preserve");
+    selectOccupiedFile(binary, output, true);
+    QTRY_VERIFY(binary->isEnabled());
+    QCOMPARE(entrelis::application::readPrefix(output, data.size() + 1), data);
     selectFile(save, recovered);
     QTRY_VERIFY(save->isEnabled());
     QFile check(recovered);
@@ -1174,6 +1425,7 @@ void StationTest::dropsBinaryArchiveAndRejectsDamagedCopy()
     selectFile(window.findChild<QPushButton*>("decodeArchive"), corrupt);
     QTRY_VERIFY(window.findChild<QLabel*>("decodeMessage")->text().contains("CRC32 mismatch"));
     QVERIFY(!save->isEnabled());
+    QVERIFY(!binary->isEnabled());
     QVERIFY(window.findChild<QPlainTextEdit*>("restoredFilePreview")->toPlainText().isEmpty());
 }
 
@@ -1267,7 +1519,8 @@ void StationTest::usesFoldersAndBuildsWithoutWriting()
     QVERIFY(reopened.findChild<QPlainTextEdit*>("operationLog")->toPlainText().contains("CRC32"));
     checkDialog("decodeArchive", output.path(), "letter.txt");
     writeFile(output.filePath("letter.txt"), "keep");
-    checkDialog("decodeArchive", output.path(), "letter-decoded.txt");
+    checkDialog("decodeArchive", output.path(), "letter.txt");
+    checkDialog("saveDecodedBinary", output.path(), "letter-decoded.bin");
     reopened.findChild<QPushButton*>("outputFolderClear")->click();
     checkDialog("encodeArchive", input.path(), "letter.huf");
 }

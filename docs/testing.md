@@ -42,7 +42,7 @@ GoogleTest covers the core and file format and registers individual cases with C
 
 The shell uses Qt Test to verify nine views, log visibility, persisted preferences, tree selection and filters across theme changes, archive reopening, exact payload bits and local binary recovery. A TCP round trip between two stations checks the received archive and verified transfer counters. The receiver binds an ephemeral loopback port. A malformed archive is rejected both when opened locally and when received over TCP. The workflow uses Qt's non-native dialogs for automation. Run `ctest --preset windows-x64-dev` from a Windows desktop session with the Qt kit's `bin` directory on `PATH`.
 
-Direct decompression tests open the bundled English archive in a fresh station, start on the Decompression page, drop an archive containing all 256 byte values, and recover an empty file after canceling a save. They check the text and hex previews, byte-for-byte output, CRC failure, preservation of an existing destination and retention of a verified selection after a failed replacement.
+Direct decompression tests open the bundled English archive in a fresh station, start on the Decompression page and recover an empty file after canceling a save. The binary fixture repeats all 256 byte values 300 times. Both save actions must reproduce all 76,800 bytes, including data beyond the 4 KiB preview. Tests check CRC failure, both choices in the replacement prompt, archive and code table replacement, protection of the active archive, and binary exports from Playground and both receiving stations.
 
 Settings tests reopen a station to verify the startup page, folder suggestions, automatic analysis, optional peer memory and shortcut bindings. They check duplicate shortcuts, cancellation and restoration of defaults with a live loopback listener and an open sample.
 
@@ -55,5 +55,7 @@ The duplex suite runs with and without a password. It waits for both directions 
 The message test connects two stations, sends in both directions at once and checks both conversations. It then uses different passwords, confirms that the unsent text is kept, and sends it again after the passwords match.
 
 The theme test switches from light to dark and back, checking code colors, tree fills and branch digits. For visual inspection, set `ENTRELIS_SCREENSHOTS` to an existing output directory and run `entrelis_shell_tests renderStudio` with the Windows Qt platform. The test captures both themes, compact layouts, secondary pages, an empty studio and the open activity log. It checks that the light theme shows the last sample row of both tables at 1040 × 690. Test preferences are isolated in temporary storage.
+
+The Lab test `animatesMergesAndTracesIndividualBits` checks intermediate merge frames, pause and resume, changing speed during a merge, theme changes mid-trace, whitespace in edited bits, scrubbing, and playback of a single byte. Set `ENTRELIS_SCREENSHOTS` to an existing folder to capture both branch directions and the formation of a parent.
 
 Format tests also verify compression reports against known frequencies, tree relationships, canonical codes, and bytes from the published archive. A publication-race fixture verifies that the final stage fails, temporary output is cleaned up, and an existing archive is preserved.

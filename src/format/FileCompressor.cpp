@@ -40,7 +40,7 @@ private:
 };
 
 CompressionSnapshot compressFile(const std::filesystem::path& source, const std::filesystem::path* destination,
-                                 bool capture, CompressionObserver* observer)
+                                 bool capture, CompressionObserver* observer, const Replacement& replacement = {})
 {
     using Stage = CompressionStage;
     const auto started = std::chrono::steady_clock::now();
@@ -107,7 +107,7 @@ CompressionSnapshot compressFile(const std::filesystem::path& source, const std:
     }
 
     pipeline.start(Stage::Encode);
-    detail::StagedOutput output(*destination);
+    detail::StagedOutput output(*destination, replacement, source);
     detail::writeBytes(output.stream(), HufSerializer::serialize(header));
 
     input.clear();
@@ -173,9 +173,9 @@ CompressionSnapshot FileCompressor::analyze(const std::filesystem::path& source)
 }
 
 CompressionSnapshot FileCompressor::compressWithReport(const std::filesystem::path& source,
-    const std::filesystem::path& destination, CompressionObserver* observer) const
+    const std::filesystem::path& destination, CompressionObserver* observer, const Replacement& replacement) const
 {
-    return compressFile(source, &destination, true, observer);
+    return compressFile(source, &destination, true, observer, replacement);
 }
 
 } // namespace entrelis::format

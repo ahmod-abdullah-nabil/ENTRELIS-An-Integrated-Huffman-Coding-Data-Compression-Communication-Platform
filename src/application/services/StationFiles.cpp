@@ -116,10 +116,11 @@ format::CompressionSnapshot analyzeFile(const QString& source)
     return format::FileCompressor{}.analyze(filePath(source));
 }
 
-format::CompressionSnapshot encodeFile(const QString& source, const QString& destination)
+format::CompressionSnapshot encodeFile(const QString& source, const QString& destination, const format::Replacement& replacement)
 {
     const auto sample = source.isEmpty() ? createSample() : SampleSource{};
-    return format::FileCompressor{}.compressWithReport(filePath(source.isEmpty() ? sample.path : source), filePath(destination));
+    return format::FileCompressor{}.compressWithReport(filePath(source.isEmpty() ? sample.path : source),
+        filePath(destination), nullptr, replacement);
 }
 
 SampleSource createSample()
@@ -159,17 +160,27 @@ VerifiedArchive verifyReceived(const QByteArray& bytes)
     return verify(archive, storage);
 }
 
-void saveRecovered(const VerifiedArchive& archive, const QString& destination)
+void saveRecovered(const VerifiedArchive& archive, const QString& destination, const format::Replacement& replacement)
 {
-    format::copyToNewFile(filePath(archive.recoveredPath), filePath(destination));
+    const auto target = filePath(destination);
+    if (replacement && std::filesystem::equivalent(filePath(archive.archivePath), target)) {
+        throw std::runtime_error("Choose a destination different from the archive you are decoding.");
+    }
+    format::copyFile(filePath(archive.recoveredPath), target, replacement);
 }
 
-void saveReceivedArchive(const VerifiedArchive& archive, const QString& destination)
+void saveReceivedArchive(const VerifiedArchive& archive, const QString& destination, const format::Replacement& replacement)
 {
-    format::copyToNewFile(filePath(archive.archivePath), filePath(destination));
+    format::copyFile(filePath(archive.archivePath), filePath(destination), replacement);
 }
 
-void exportCodes(const format::CompressionReport& report, const QString& destination)
+void saveBytes(const QByteArray& bytes, const QString& destination, const format::Replacement& replacement)
+{
+    format::writeFile(filePath(destination),
+        {reinterpret_cast<const core::Byte*>(bytes.constData()), std::size_t(bytes.size())}, replacement);
+}
+
+void exportCodes(const format::CompressionReport& report, const QString& destination, const format::Replacement& replacement)
 {
     QByteArray contents("byte\tfrequency\tlength\tcanonical_code\n");
     for (std::size_t byte = 0; byte < report.frequencies.size(); ++byte) {
@@ -180,7 +191,7 @@ void exportCodes(const format::CompressionReport& report, const QString& destina
         for (const auto bit : code) { contents += bit ? '1' : '0'; }
         contents += '\n';
     }
-    writeNew(destination, contents);
+    saveBytes(contents, destination, replacement);
 }
 
 } // namespace entrelis::application

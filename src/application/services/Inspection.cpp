@@ -1,4 +1,7 @@
 #include "Inspection.hpp"
+#include "core/coding/CanonicalCodeGenerator.hpp"
+
+#include <stdexcept>
 
 namespace entrelis::application {
 
@@ -12,6 +15,20 @@ Inspection inspect(const format::CompressionReport& report)
     }
     result.entropy = core::entropy(report.frequencies);
     return result;
+}
+
+bool hasVerifiedCodebook(const format::CompressionReport& report)
+{
+    if (!report.originalSize) { return false; }
+    for (std::size_t i = 0; i < report.codes.size(); ++i) {
+        if (report.frequencies[i] && report.codes[i].empty()) { return false; }
+    }
+    try {
+        // Generation checks the length limits and prefix space, including unused archive entries.
+        return core::CanonicalCodeGenerator::generate(report.header().codeLengths) == report.codes;
+    } catch (const std::invalid_argument&) {
+        return false;
+    }
 }
 
 // Canonical assignments can reorder leaves relative to the merge tree.

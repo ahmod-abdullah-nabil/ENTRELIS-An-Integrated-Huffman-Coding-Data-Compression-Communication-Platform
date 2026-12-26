@@ -1,6 +1,7 @@
 #pragma once
 
 #include "format/CompressionReport.hpp"
+#include "format/FileIo.hpp"
 
 #include <QByteArray>
 #include <QString>
@@ -39,15 +40,20 @@ format::CompressionSnapshot sampleReport();
 // The report holds the whole payload, so archivePreview() returns the complete archive to send.
 format::CompressionSnapshot encodeMessage(const QString& text);
 SampleSource createSample();
-format::CompressionSnapshot encodeFile(const QString& source, const QString& destination);
+format::CompressionSnapshot encodeFile(const QString& source, const QString& destination,
+    const format::Replacement& replacement = {});
 format::CompressionSnapshot analyzeFile(const QString& source);
 QByteArray archivePreview(const format::CompressionReport& report);
 QByteArray readPrefix(const QString& path, qint64 limit);
 QByteArray readArchiveForTransfer(const QString& path, qint64 limit);
 VerifiedArchive verifyArchive(const QString& path);
 VerifiedArchive verifyReceived(const QByteArray& bytes);
-void saveReceivedArchive(const VerifiedArchive& archive, const QString& destination);
-void saveRecovered(const VerifiedArchive& archive, const QString& destination);
-void exportCodes(const format::CompressionReport& report, const QString& destination);
+void saveReceivedArchive(const VerifiedArchive& archive, const QString& destination,
+    const format::Replacement& replacement = {});
+void saveRecovered(const VerifiedArchive& archive, const QString& destination,
+    const format::Replacement& replacement = {});
+void saveBytes(const QByteArray& bytes, const QString& destination, const format::Replacement& replacement = {});
+void exportCodes(const format::CompressionReport& report, const QString& destination,
+    const format::Replacement& replacement = {});
 
 } // namespace entrelis::application

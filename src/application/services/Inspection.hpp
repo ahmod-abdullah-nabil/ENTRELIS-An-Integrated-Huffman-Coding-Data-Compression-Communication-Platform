@@ -14,6 +14,7 @@ struct Inspection
 };
 
 Inspection inspect(const format::CompressionReport& report);
+bool hasVerifiedCodebook(const format::CompressionReport& report);
 std::vector<format::CompressionTreeNode> canonicalTree(const format::CompressionReport& report);
 
 } // namespace entrelis::application

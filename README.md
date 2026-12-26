@@ -46,11 +46,19 @@ For an in-app guide, open the **☰** menu beside the theme switch and select **
 
 <img src="docs/images/resized-studio.png" alt="Compression Studio in dark mode with a wider Huffman tree and taller bit stream and hex previews after dragging the panel dividers." width="100%">
 
+### Read the Codebook
+
+Open **Codebook** and sort by **Bits contributed**. In the sample, `B` appears 100 times and uses three bits each time. Its 300 bits take more space than the 250 one-bit occurrences of `A`. Bars compare each row with the largest contribution. Select a row to see its share of the entire payload, then choose **View in tree** to follow the code from root to leaf.
+
+Search by symbol, byte number, hex value such as `0x42`, or complete code. After opening a `.huf` file, use **Decompression → Codebook** to inspect the codes reconstructed from its header.
+
 ### Huffman Lab
 
-Open **Tree construction** and press **Play**. Each step combines the two highlighted counts. The final merge gives the code lengths. Advance once more to see the canonical tree that assigns the actual bits. Use the slider to revisit a step or click the speed button to cycle through ½×, 1×, 2× and 4×.
+Open **Tree construction** and press **Play**. Follow the two smallest counts as the branches meet. Their sum slides into its sorted position in the queue. The final merge gives the code lengths. Advance once more to see the canonical tree that assigns the actual bits.
 
-In **Playground**, type `ABBA`. The bits are `0110`. Replace them with `101` and the same codebook decodes them as `BAB`. Select **Reset bits**, then **Next** to see each byte highlighted in the text, bit stream, tree and decoded output. This exercise runs in memory and leaves the open file untouched.
+In **Playground**, press **Play** to trace the sample. The gold highlight marks the bit currently being read. Watch the tree marker turn left for `0` or right for `1` until it reaches a byte. Select a code row to replay its first occurrence. Try typing `ABBA`, then replace its bits `0110` with `101` to decode `BAB`. **Reset bits** restores the original stream.
+
+In either view, **Pause** freezes the animation mid-step. Resume with **Play**, drag the slider to revisit a step or click the speed button to cycle through ½×, 1×, 2× and 4×.
 
 <img src="docs/images/playground-dark.png" alt="The second byte in ABRACADABRA is B. Its highlighted path goes right, right, left to encode 110." width="100%">
 
@@ -58,7 +66,11 @@ In **Playground**, type `ABBA`. The bits are `0110`. Replace them with `101` and
 
 1. Drop the [sample archive](examples/output/station-letter.huf) into ENTRELIS, or open **Decompression → Choose archive**.
 2. Check the verification result. Switch between **Text** and **Hex** to inspect the first 4 KiB.
-3. Select **Save restored file**. ENTRELIS suggests the original name. Compare the result with the [original letter](examples/input/station-letter.txt).
+3. Choose **Save restored file** for the original filename or **Save .bin** for a raw binary copy. Both save the complete verified bytes, even when the preview shows only the first 4 KiB. Compare either file with the [original letter](examples/input/station-letter.txt).
+
+If a file with that name already exists, check the path in the prompt. **Replace** saves over it. **Cancel** keeps the existing file and the current preview. You can save again under a different name.
+
+For a quick binary demo, open **Huffman Lab → Playground**, type `ABBA`, change the bits to `101` and select **Save .bin**. The three decoded bytes are `42 41 42` in hex (`BAB`). The file contains the bytes themselves.
 
 The archive carries the code table, CRC32 and original filename. You can restore it on another computer using just the archive.
 
@@ -183,7 +195,7 @@ Open two windows on the same computer. In **Network Center**, enter the followin
 
 <img src="docs/images/network-center-dark.png" alt="Network Center showing loopback connection settings and a verified two-way conversation with Huffman payload bits." width="100%">
 
-**Send a file.** Open or encode an archive in each window and choose **Send File**. Both transfers can run simultaneously. A successful send means the other station verified the archive. On receipt, choose **Inspect**, **Save .huf**, or **Save decoded payload**. Save anything you need before the next received archive replaces it.
+**Send a file.** Open or encode an archive in each window and choose **Send File**. Both transfers can run simultaneously. A successful send means the other station verified the archive. On receipt, choose **Inspect**, **Save .huf**, **Save decoded** or **Save .bin**. Save anything you need before the next received archive replaces it.
 
 **Encrypt transfers.** Enter the same **Shared password** on both stations. Messages and archives are then protected with AES-256-GCM, and each station refuses transfers without the right password. Use a long password. Encryption requires Windows.
 
@@ -193,7 +205,7 @@ To use two computers, bind each listener to its local LAN address and enter the 
 
 | Situation | What to check |
 | --- | --- |
-| The destination already exists | Pick a new path on a filesystem that supports hard links, such as NTFS. ENTRELIS preserves existing files. |
+| The destination already exists | In the desktop app, confirm **Replace** or cancel and pick another name. The CLI requires a new path. Use a filesystem with hard links such as NTFS for new files. |
 | The archive fails verification | Use a `.huf` file made by ENTRELIS. Request a fresh copy if the length, padding, or CRC32 check fails. |
 | An older ENTRELIS cannot open an archive | New archives use format version 2. Update the other copy. This version still opens version 1 archives. |
 | A transfer is refused | Enter the same shared password on both stations, or clear it on both. |

@@ -23,6 +23,14 @@ The station remembers sizes on this computer. **☰ → Reset panel sizes** rest
 
 <img src="images/resized-studio.png" alt="Compression Studio with a wider Huffman tree, taller bit and hex previews, and draggable bars between panels." width="100%">
 
+## Reading a code table
+
+The **Prefix-free** badge appears when the canonical codes match the assignments generated from their lengths and every observed byte has a code. The Codebook includes unused entries stored in an imported archive with a count of zero. Frequency Analysis lists only observed bytes.
+
+Bit tiles show the literal digits in transmission order. If a column is too narrow for tiles, the table uses plain digits with the full code in the tooltip. Each bar compares count × length with the largest contribution in the unfiltered codebook. The selected row shows its percentage of all payload bits, excluding padding and the header. **View in tree** selects that byte in Tree explorer.
+
+Playground uses a separate resizable table below the tree. Counts refer to the source text. Clicking a row pauses playback and finds the first occurrence in the edited output, or highlights only the tree path if the byte is absent.
+
 ## Light theme
 
 The light theme keeps file content on white panels. The [shared palette](../src/ui/themes/StudioStyle.hpp) feeds both the [light stylesheet](../resources/styles/light.qss) and the custom-painted tree, file icons and charts.
@@ -47,27 +55,29 @@ Leaf nodes use rounded capsules and internal nodes use circles. The workflow sho
 | --- | --- |
 | Overview | Compare original, payload and archive bytes on a common scale. See how much space the complete archive saves or adds. Open an archive, load the sample or reset the session. |
 | Compression Studio | Drop a local file, build its tree, encode to disk and decode locally. The two tables initially align by descending count, breaking ties by byte value. Sort either table by clicking a column header. Select a row to trace its path. The report distinguishes payload savings from the full archive size. |
-| Decompression | Choose or drop an archive. Review its size, payload bits, restored byte count and CRC32. Preview up to 4 KiB, view the tree or save the entire restored file. Binary previews default to hex. |
+| Decompression | Choose or drop an archive. Review its size, payload bits, restored byte count and CRC32. Preview up to 4 KiB, open the reconstructed Codebook or tree, or save the entire restored file. Binary previews default to hex. |
 | Bit Inspector | Inspect the source preview, MSB-first bits, padding count and a hexadecimal dump of the header and payload. Export the code table as a `.tbl` file. |
 | Analytics | Sort byte counts, compare measured frequencies, and see entropy, average and maximum code lengths, and payload versus archive sizes. Before encoding, sizes are projections from the actual code lengths. |
-| Codebook | Filter and sort the canonical codewords, lengths, and contributed bit counts. |
+| Codebook | Sort any column or filter by symbol, decimal byte, hex value or complete code. Select a row to inspect its bit contribution and trace the path in Huffman Lab. |
 | Huffman Lab | Inspect the stored tree, replay the priority queue merges or experiment with text and bits in a separate playground. |
 | Network Center | Start a listener, set the peer address and add an optional shared password. Exchange typed messages, or send a complete `.huf` and inspect or save a verified archive and its recovered bytes. The NRZ trace visualizes payload bits. Byte progress comes from the sockets. |
 | Settings | Change appearance, startup, folder suggestions, automatic analysis, station identity, logging, peer memory and keyboard shortcuts. Preferences persist locally. |
 
 On shorter windows the studio reduces spacing, adjusts the hex column count and prioritizes the tree and transfer controls. The separate Transmission Statistics panel appears when the studio has at least 1050 by 620 logical pixels. The receiver counts successful archive verifications. The sender counts positive acknowledgments and shows archive bytes per elapsed second in KiB/s, including verification time. Reset clears these session counters. Network Center retains transfer progress and the last outcome in compact layouts.
 
-Open File and file drops recognize `.huf` archives by extension. Open Archive can also select an archive with a different extension. The station verifies its contents and displays the original byte counts and stored codebook. A `.huf` embeds the code lengths and original CRC32 and always pads the final byte with zeros. The optional `.tbl` inspection export is tab-separated. Local decode and received decode save to a new file. Reset clears the workspace and stops its listener without deleting files saved by the user. **Activity Log** opens the event panel. **Hide log** reclaims vertical space without clearing events.
+Open File and file drops recognize `.huf` archives by extension. Open Archive can also select an archive with a different extension. The station verifies its contents and displays the original byte counts and stored codebook. A `.huf` embeds the code lengths and original CRC32 and always pads the final byte with zeros. The optional `.tbl` inspection export is tab-separated. Reset clears the workspace and stops its listener without deleting files saved by the user. **Activity Log** opens the event panel. **Hide log** reclaims vertical space without clearing events.
 
 ## Huffman Lab
 
 **Tree explorer** displays the current codebook. Pan, zoom, fit or select a leaf. Left and right branches encode 0 and 1. Opening the tree from Decompression always selects this view.
 
-**Tree construction** replays the encoder using the current byte counts. The two smallest roots are highlighted. Dashed lines preview their parent. A single symbol needs no merges and receives code 0. After the final merge, the next step shows canonical assignment. If an imported archive uses different lengths, the view explains the difference and points to the stored tree.
+**Tree construction** replays the encoder using the current byte counts. The queue shows its smallest entries first. Matching highlights identify the two roots being merged. Markers travel along the dashed branches to the new parent, then the queue makes space for the sum in priority order. Leaf positions stay fixed across merges. A single symbol needs no merges and receives code 0. After the final merge, the next step shows canonical assignment. If an imported archive uses different lengths, the view explains the difference and points to the stored tree.
 
-**Playground** accepts 512 bytes of UTF-8 text. Changing the text regenerates the codebook and bit stream. Editing the bits keeps the codebook fixed. The editor accepts up to 8,192 characters, ignores whitespace and reports invalid digits, missing branches and unfinished codes. Complete bytes remain visible. Invalid UTF-8 appears as hex. The pane divider remembers its position. Playground edits stay in memory and never replace the active archive.
+**Playground** accepts 512 bytes of UTF-8 text. Changing the text regenerates the codebook and bit stream. Editing the bits keeps the codebook fixed. The editor accepts up to 8,192 characters, ignores whitespace and reports invalid digits, missing branches and unfinished codes. Complete bytes remain visible. Invalid UTF-8 appears as hex. **Save .bin** writes the raw decoded bytes, even when displayed as hex. The button is disabled for unfinished or invalid bit streams. The pane divider remembers its position.
 
-Both players support Previous, Play, Pause, Next, Replay, scrubbing and speeds from 0.5× to 4×. Leaving a view pauses playback.
+During playback the highlighted bit in the editor follows the moving tree marker. The caption shows the bit number and branch direction. Whitespace stays visible in the editor and consumes no steps. The complete code remains selected when the marker reaches a leaf.
+
+Both players support Previous, Play, Pause, Next, Replay, scrubbing and speeds from 0.5× to 4×. A single animation clock per player keeps the views synchronized. Leaving a view pauses playback. Changing speed preserves the current fraction of the step. Editing the stream stops the old animation and rebuilds the trace.
 
 ## Messages
 
@@ -77,9 +87,13 @@ The line above the connection fields shows whether transfers are encrypted. It r
 
 ## Direct decompression
 
-**Decompress** (default **Ctrl+D**) is available when idle, including at startup. It prompts for an archive if needed, then asks for a new output path. **Open Archive** (default **Ctrl+Shift+O**) opens a preview without prompting for an output. Drops on the Decompression page are treated as archives regardless of extension. The executable accepts a positional `.huf` path or `--decompress` with an optional archive path. These launches leave the startup preference intact.
+**Decompress** (default **Ctrl+D**) is available when idle, including at startup. It prompts for an archive if needed, then asks where to save the output. **Open Archive** (default **Ctrl+Shift+O**) opens a preview without prompting for an output. Drops on the Decompression page are treated as archives regardless of extension. The executable accepts a positional `.huf` path or `--decompress` with an optional archive path. These launches leave the startup preference intact.
 
-Opening an archive decodes it in temporary storage on a worker thread. Verification enforces the 256 MiB output limit and checks the header, bit stream, padding and CRC32 before exposing the result. Failed opens keep the previous selection and identify it in the warning. Canceling a save preserves the preview. A newly encoded local archive is verified when first saved as a restored file. Save uses the full recovered bytes and refuses to replace existing files. The save dialog suggests the original filename stored in the archive. If that file already exists, or the archive has no filename, it suggests a name ending in `-decoded`.
+Opening an archive decodes it in temporary storage on a worker thread. Verification enforces the 256 MiB output limit and checks the header, bit stream, padding and CRC32 before exposing the result. Failed opens keep the previous selection and identify it in the warning. A newly encoded local archive is verified when first restored.
+
+**Save restored file** suggests the original filename when available. **Save .bin** suggests a name ending in `-decoded.bin`. Both actions write the entire verified byte stream with no text conversion or extra header. These choices are also available for received archives in Network Center.
+
+When a selected path exists, the desktop shows the filename and full path in the active station theme. **Replace** has a warning outline. **Cancel** is the default. Pressing Escape also cancels and preserves the file and preview. Confirmation applies to that save only. The writer stages the result before replacing the file and checks for changes in size or modification time. An encoder cannot replace its input, and a decoder cannot replace the archive it is reading.
 
 ## Station preferences
 

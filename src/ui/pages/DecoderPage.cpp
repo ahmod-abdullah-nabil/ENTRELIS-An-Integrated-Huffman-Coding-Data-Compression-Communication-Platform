@@ -91,7 +91,7 @@ DecoderPage::DecoderPage(QWidget* parent) : QWidget(parent)
     choose_->setMinimumSize(185, 44);
     drop->addWidget(choose_, 0, Qt::AlignHCenter);
     drop->addStretch();
-    drop->addWidget(note(tr("ENTRELIS .huf  •  Up to 256 MiB restored  •  Existing files are preserved"), "small"), 0, Qt::AlignHCenter);
+    drop->addWidget(note(tr("ENTRELIS .huf  •  Up to 256 MiB restored  •  Save the original file or a .bin copy"), "small"), 0, Qt::AlignHCenter);
     connect(choose_, &QPushButton::clicked, this, &DecoderPage::chooseArchive);
 
     details_ = new QWidget;
@@ -181,9 +181,17 @@ DecoderPage::DecoderPage(QWidget* parent) : QWidget(parent)
     result_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     result_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     footer->addWidget(result_, 1);
+    auto* codes = action(tr("Codebook"), "inspectArchiveCodes", Glyph::Table);
+    codes->setToolTip(tr("Inspect the canonical codes stored in this archive"));
+    connect(codes, &QPushButton::clicked, this, &DecoderPage::inspectCodes);
+    footer->addWidget(codes);
     auto* inspect = action(tr("View tree"), "inspectDecompressed", Glyph::Tree);
     connect(inspect, &QPushButton::clicked, this, &DecoderPage::inspectTree);
     footer->addWidget(inspect);
+    binary_ = action(tr("Save .bin"), "saveDecodedBinary", Glyph::Bits);
+    binary_->setToolTip(tr("Save all decoded bytes as a binary file, including bytes beyond the preview."));
+    connect(binary_, &QPushButton::clicked, this, &DecoderPage::saveBinary);
+    footer->addWidget(binary_);
     save_ = action(tr("Save restored file"), "saveRestored", Glyph::Decode, true);
     connect(save_, &QPushButton::clicked, this, &DecoderPage::saveFile);
     footer->addWidget(save_);
@@ -205,6 +213,7 @@ void DecoderPage::setAvailable(bool idle)
     choose_->setEnabled(idle);
     replace_->setEnabled(idle);
     save_->setEnabled(idle && loaded_);
+    binary_->setEnabled(idle && loaded_);
 }
 
 void DecoderPage::clear()
@@ -241,8 +250,7 @@ void DecoderPage::showArchive(const QString& path, const format::CompressionRepo
         : tr("Save the restored file to verify this newly encoded archive and preview the result."));
     refreshPreview();
     const auto original = QString::fromStdString(report.originalName);
-    result_->setText(original.isEmpty() ? tr("Choose a new filename. Existing files are preserved.")
-        : tr("Original name: %1  ·  Existing files are preserved.").arg(original));
+    result_->setText(original.isEmpty() ? tr("Choose a filename when saving.") : tr("Original name: %1").arg(original));
     result_->setToolTip({});
     save_->setText(tr("Save restored file"));
     showMessage(verified ? tr("✓  Decompressed and verified  ·  CRC32 matches") : tr("Archive ready to decompress"));

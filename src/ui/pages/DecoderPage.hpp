@@ -27,7 +27,9 @@ public:
 signals:
     void chooseArchive();
     void saveFile();
+    void saveBinary();
     void inspectTree();
+    void inspectCodes();
 
 private:
     bool eventFilter(QObject* object, QEvent* event) override;
@@ -44,6 +46,7 @@ private:
     QPushButton* textMode_{};
     QPushButton* hexMode_{};
     QPushButton* save_{};
+    QPushButton* binary_{};
     QPushButton* choose_{};
     QPushButton* replace_{};
     QByteArray bytes_;

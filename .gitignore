@@ -2,6 +2,9 @@
 /build/
 /build-*/
 /out/
+/dist/
+/ENTRELIS-Windows/
+/ENTRELIS-Windows-x64.zip
 /cmake-build-*/
 /CMakeUserPresets.json
 CMakeCache.txt

@@ -1,4 +1,5 @@
 #include "CompressionViews.hpp"
+#include "CodeCellDelegate.hpp"
 #include "StudioArtwork.hpp"
 
 #include "application/services/Inspection.hpp"
@@ -7,7 +8,6 @@
 
 #include <QAbstractTableModel>
 #include <QCoreApplication>
-#include <QFontDatabase>
 #include <QGraphicsItem>
 #include <QGraphicsScene>
 #include <QGraphicsView>
@@ -84,8 +84,9 @@ public:
         if (report_) {
             for (unsigned i = 0; i < report_->frequencies.size(); ++i) {
                 const auto count = report_->frequencies[i];
-                if (count != 0) { symbols_.push_back(i); }
-                maximum_ = std::max(maximum_, count);
+                if (count || (canonical_ && !report_->codes[i].empty())) { symbols_.push_back(i); }
+                const auto amount = canonical_ ? count * report_->codes[i].size() : count;
+                maximum_ = std::max(maximum_, amount);
             }
             if (compact_) {
                 std::stable_sort(symbols_.begin(), symbols_.end(), [this](unsigned a, unsigned b) {
@@ -97,7 +98,11 @@ public:
     }
 
     int rowCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : static_cast<int>(symbols_.size()); }
-    int columnCount(const QModelIndex& parent = {}) const override { return parent.isValid() ? 0 : 5; }
+    int columnCount(const QModelIndex& parent = {}) const override
+    {
+        if (parent.isValid()) { return 0; }
+        return canonical_ && !compact_ ? 6 : 5;
+    }
 
     QVariant headerData(int section, Qt::Orientation orientation, int role) const override
     {
@@ -110,9 +115,10 @@ public:
         switch (section) {
         case 0: return text("Symbol");
         case 1: return text("Byte");
-        case 2: return canonical_ ? text("Canonical code") : text("Count");
-        case 3: return canonical_ ? text("Length") : text("Frequency");
-        case 4: return canonical_ ? text("Bits contributed") : text("Distribution");
+        case 2: return text("Count");
+        case 3: return canonical_ ? text("Canonical code") : text("Frequency");
+        case 4: return canonical_ ? text("Length") : text("Distribution");
+        case 5: return text("Bits contributed");
         default: return {};
         }
     }
@@ -120,32 +126,41 @@ public:
     QVariant data(const QModelIndex& index, int role) const override
     {
         if (role == Qt::TextAlignmentRole) { return int(Qt::AlignCenter); }
-        if (canonical_ && index.column() == 2 && role == Qt::FontRole) {
+        if (!index.isValid()) { return {}; }
+        const int codeColumn = compact_ ? 2 : 3;
+        if (canonical_ && index.column() == codeColumn && role == Qt::FontRole) {
             QFont font("Consolas");
             font.setBold(true);
             font.setPixelSize(15);
             return font;
         }
-        if (canonical_ && index.column() == 2 && role == Qt::ForegroundRole) {
+        if (canonical_ && index.column() == codeColumn && role == Qt::ForegroundRole) {
             return QColor(darkTheme(*static_cast<QWidget*>(parent())) ? "#83f4c6" : light::emerald);
         }
-        if (!index.isValid() || (role != Qt::DisplayRole && role != Qt::UserRole && role != Qt::ToolTipRole)) { return {}; }
         const auto symbol = symbols_[index.row()];
         const auto count = report_->frequencies[symbol];
-        const auto probability = static_cast<double>(count) / static_cast<double>(report_->originalSize);
+        const auto& code = report_->codes[symbol];
+        if (role == CodeCellDelegate::MaximumRole) { return QVariant::fromValue<qulonglong>(maximum_); }
+        if (role != Qt::DisplayRole && role != Qt::UserRole && role != Qt::ToolTipRole) { return {}; }
         const bool raw = role == Qt::UserRole;
-        switch (index.column()) {
-        case 0: return raw ? QVariant(symbol) : QVariant(compact_ && role == Qt::DisplayRole ? shortSymbol(symbol) : symbolName(symbol));
-        case 1: return symbol;
-        case 2: return canonical_ ? QVariant(codeword(report_->codes[symbol])) : QVariant::fromValue<qulonglong>(count);
-        case 3:
-            if (canonical_) { return static_cast<int>(report_->codes[symbol].size()); }
-            return raw ? QVariant(probability) : QVariant(QStringLiteral("%1%").arg(100 * probability, 0, 'f', 1));
-        case 4:
-            if (canonical_) { return QVariant::fromValue<qulonglong>(count * report_->codes[symbol].size()); }
-            return raw ? QVariant(static_cast<double>(count) / static_cast<double>(maximum_)) : QVariant{};
-        default: return {};
+        if (index.column() == 0) {
+            if (raw) { return symbol; }
+            return (compact_ || canonical_) && role == Qt::DisplayRole ? shortSymbol(symbol) : symbolName(symbol);
         }
+        if (index.column() == 1) { return symbol; }
+        if (canonical_ && index.column() >= codeColumn) {
+            if (index.column() == codeColumn) { return codeword(code); }
+            if (index.column() == codeColumn + 1) { return static_cast<int>(code.size()); }
+            if (role == Qt::ToolTipRole) {
+                return text("%1 × %2 = %3 bits. Bars compare with the largest contribution (%4 bits).")
+                    .arg(count).arg(code.size()).arg(count * code.size()).arg(maximum_);
+            }
+            return QVariant::fromValue<qulonglong>(count * code.size());
+        }
+        if (index.column() == 2) { return QVariant::fromValue<qulonglong>(count); }
+        const auto probability = static_cast<double>(count) / static_cast<double>(report_->originalSize);
+        if (index.column() == 3) { return raw ? QVariant(probability) : QVariant(QStringLiteral("%1%").arg(100 * probability, 0, 'f', 1)); }
+        return raw ? QVariant(static_cast<double>(count) / static_cast<double>(maximum_)) : QVariant{};
     }
 
 private:
@@ -154,6 +169,35 @@ private:
     format::CompressionSnapshot report_;
     std::vector<unsigned> symbols_;
     std::uint64_t maximum_{};
+};
+
+class CodeFilter final : public QSortFilterProxyModel
+{
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+
+    void search(const QString& query)
+    {
+        beginFilterChange();
+        query_ = query.trimmed();
+        endFilterChange(Direction::Rows);
+    }
+
+private:
+    bool filterAcceptsRow(int row, const QModelIndex& parent) const override
+    {
+        if (query_.isEmpty()) { return true; }
+        const auto byte = sourceModel()->index(row, 1, parent).data().toUInt();
+        if (query_.startsWith("0x", Qt::CaseInsensitive)) {
+            return symbolName(byte).startsWith(query_, Qt::CaseInsensitive);
+        }
+        if (shortSymbol(byte).compare(query_, Qt::CaseInsensitive) == 0 ||
+            QString::number(byte) == query_) { return true; }
+        if (query_.size() > 1 && symbolName(byte).mid(4).contains(query_, Qt::CaseInsensitive)) { return true; }
+        return sourceModel()->index(row, 3, parent).data().toString() == query_;
+    }
+
+    QString query_;
 };
 
 class FrequencyBar final : public QStyledItemDelegate
@@ -187,15 +231,18 @@ public:
 class SymbolHeader final : public QHeaderView
 {
 public:
-    SymbolHeader(QTableView* table, bool compact, int columns)
-        : QHeaderView(Qt::Horizontal, table), table_(table), compact_(compact),
+    SymbolHeader(QTableView* table, bool compact, bool canonical)
+        : QHeaderView(Qt::Horizontal, table), table_(table), compact_(compact), canonical_(canonical),
           widths_(preferences::panelSizes(table->objectName()))
     {
+        const int columns = compact && !canonical ? 4 : table->model()->columnCount();
         table->setHorizontalHeader(this);
         setSectionsClickable(true);
         setMinimumSectionSize(compact ? 32 : 78);
         setSectionResizeMode(QHeaderView::Interactive);
         setSectionResizeMode(columns - 1, QHeaderView::Stretch);
+        // Preserve pre-Count column sizes from earlier versions of the Codebook.
+        if (canonical && !compact && widths_.size() == 4) { widths_.insert(2, 0); }
         if (widths_.size() != columns - 1) { widths_.fill(0, columns - 1); }
         connect(this, &QHeaderView::sectionResized, this, [this](int column, int, int width) {
             if (fitting_ || column >= widths_.size() || width <= 0) { return; }
@@ -231,27 +278,35 @@ private:
         if (fitting_ || widths_.isEmpty() || !viewport()->width()) { return; }
         const QScopedValueRollback guard(fitting_, true);
         int available = viewport()->width() - sectionPosition(first);
-        int flexible = 1; // The last column absorbs the remaining space.
+        const auto weight = [this](int column) {
+            // Reserve extra space for bit tiles at laptop widths.
+            constexpr std::array compactWeights{17, 17, 26, 20, 20};
+            return compact_ && canonical_ ? compactWeights.at(column) : 1;
+        };
+        int flexible = weight(int(widths_.size())); // The last column absorbs the remaining space.
         const auto fitContent = [this](int i) {
-            return !compact_ && (i == 1 || i == 3 || (i == 2 && longCodes_));
+            if (compact_) { return false; }
+            return canonical_ ? i != 3 || longCodes_ : i == 1 || i == 3;
         };
         for (int i = first; i < widths_.size(); ++i) {
             if (widths_[i]) { resizeSection(i, widths_[i]); }
             else if (fitContent(i)) { table_->resizeColumnToContents(i); }
-            else { ++flexible; continue; }
+            else { flexible += weight(i); continue; }
             available -= sectionSize(i);
         }
         for (int i = first; i < widths_.size(); ++i) {
             if (widths_[i] || fitContent(i)) { continue; }
-            const int size = std::max(minimumSectionSize(), qRound(double(available) / flexible));
+            int size = std::max(minimumSectionSize(), qRound(double(available) * weight(i) / flexible));
+            if (canonical_ && !compact_) { size = std::clamp(available * 2 / 5, 145, 340); }
             resizeSection(i, size);
             available -= size;
-            --flexible;
+            flexible -= weight(i);
         }
     }
 
     QTableView* table_;
     bool compact_;
+    bool canonical_;
     QList<int> widths_;
     bool longCodes_{};
     bool fitting_{};
@@ -303,13 +358,33 @@ public:
 
     void trace(const QString& code)
     {
+        travel_ = -1;
+        route_.assign(code.size(), nullptr);
         const QColor highlight(darkTheme(*this) ? "#31b77b" : light::emerald);
         for (auto* item : scene()->items()) {
             if (auto* line = qgraphicsitem_cast<QGraphicsLineItem*>(item)) {
-                const bool active = code.startsWith(line->data(1).toString());
+                const auto prefix = line->data(1).toString();
+                const bool active = !prefix.isEmpty() && code.startsWith(prefix);
+                if (active) { route_[prefix.size() - 1] = line; }
                 line->setPen(active ? QPen(highlight, 4) : QPen(edgeColor_, 2.1));
             }
         }
+        viewport()->update();
+    }
+
+    void traceProgress(qreal edges)
+    {
+        if (route_.empty()) { return; }
+        if (travel_ < 0) {
+            for (auto* line : route_) { line->setPen(QPen(edgeColor_, 2.1)); }
+        }
+        travel_ = std::clamp(edges, 0., qreal(route_.size()));
+        if (!fitting_ && isVisible()) {
+            const int index = std::min(int(travel_), int(route_.size()) - 1);
+            const auto point = route_[index]->line().pointAt(travel_ - index);
+            ensureVisible(QRectF(point - QPointF(30, 30), QSizeF(60, 60)), 12, 12);
+        }
+        viewport()->update();
     }
 
     void selectSymbol(int symbol)
@@ -319,7 +394,7 @@ public:
             if (!item->data(2).isValid() || item->data(2).toInt() != symbol) { continue; }
             scene()->clearSelection();
             item->setSelected(true);
-            if (isVisible() && transform().m11() < 0.48) {
+            if (isVisible() && fitting_ && transform().m11() < 0.38) {
                 fitting_ = false;
                 resetTransform();
             }
@@ -333,6 +408,7 @@ public:
     {
         if (!report || !populated_) { return; }
         const auto selected = scene()->selectedItems();
+        const auto travel = travel_;
         const auto prefix = selected.isEmpty() ? QVariant{} : selected.first()->data(1);
         const auto wasFitted = fitting_;
         const auto scale = transform();
@@ -351,11 +427,14 @@ public:
                     break;
                 }
             }
+            if (travel >= 0) { traceProgress(travel); }
         }
     }
 
     void setReport(const format::CompressionSnapshot& report)
     {
+        route_.clear();
+        travel_ = -1;
         scene()->clear();
         resetTransform();
         setSceneRect(0, 0, 1, 1);
@@ -388,8 +467,9 @@ public:
                 label->setBrush(bitInk);
                 const auto middle = (center + *child) / 2.0;
                 const auto normal = QLineF(center, *child).normalVector().unitVector();
+                const qreal offset = objectName() == "playgroundTree" ? 19. : 14.;
                 label->setPos(middle - label->boundingRect().center()
-                    + (normal.p2() - normal.p1()) * (bit ? 14. : -14.));
+                    + (normal.p2() - normal.p1()) * (bit ? offset : -offset));
             };
             edge(left, 0);
             edge(right, 1);
@@ -441,6 +521,44 @@ public:
     }
 
 protected:
+    void drawForeground(QPainter* painter, const QRectF&) override
+    {
+        if (travel_ < 0 || route_.empty()) { return; }
+        const QColor accent(darkTheme(*this) ? "#64f1c4" : light::emerald);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        const auto scale = std::clamp(1. / transform().m11(), .7, 1.9);
+        for (int i = 0; i < route_.size() && i <= travel_; ++i) {
+            const auto line = route_[i]->line();
+            const auto fraction = std::min(1., travel_ - i);
+            // Keep the trail between the outlines so it never covers a count.
+            const auto start = (i == 0 ? 29. : 23.) / line.length();
+            const auto end = 1 - (i + 1 == route_.size() ? 20. : 23.) / line.length();
+            const auto eased = fraction * fraction * (3 - 2 * fraction);
+            const auto tip = line.pointAt(start + (end - start) * eased);
+            painter->setPen(QPen(accent, 3.2 * scale, Qt::SolidLine, Qt::RoundCap));
+            painter->drawLine(line.pointAt(start), tip);
+            if (fraction < 1.) {
+                auto halo = accent;
+                halo.setAlphaF(.25);
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(halo);
+                painter->drawEllipse(tip, 11 * scale, 11 * scale);
+                painter->setPen(QPen(Qt::white, 1.5 * scale));
+                painter->setBrush(accent);
+                painter->drawEllipse(tip, 5 * scale, 5 * scale);
+            }
+        }
+        if (travel_ == route_.size()) {
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(accent, 3 * scale));
+            for (auto* node : scene()->selectedItems()) {
+                painter->drawPath(node->mapToScene(node->shape()));
+            }
+        }
+        painter->restore();
+    }
+
     void drawBackground(QPainter* painter, const QRectF&) override
     {
         painter->save();
@@ -475,6 +593,8 @@ protected:
 
 private:
     QLabel* percent_{};
+    std::vector<QGraphicsLineItem*> route_;
+    qreal travel_{-1};
     QColor edgeColor_;
     bool populated_{};
     bool fitting_{true};
@@ -486,8 +606,8 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
 {
     setProperty("role", "card");
     setAttribute(Qt::WA_StyledBackground);
-    const bool canonical = view == View::Codes;
-    const bool treeView = view != View::Frequencies && view != View::Codes;
+    const bool canonical = view == View::Codes || view == View::PlaygroundCodes;
+    const bool treeView = view != View::Frequencies && !canonical;
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(compact ? QMargins(1, 1, 1, 6) : QMargins(15, 12, 15, 12));
     layout->setSpacing(compact ? 0 : 9);
@@ -508,7 +628,7 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
         toolbar->addWidget(icon);
     }
     const auto title = treeView ? tr("Huffman Tree") :
-        canonical ? (compact ? tr("Huffman Code Table") : tr("Code Table")) :
+        canonical ? tr("Huffman Code Table") :
                     (compact ? tr("Character Frequency") : tr("Frequency Analysis"));
     auto* heading = new QLabel(title, this);
     heading->setProperty("role", compact ? "sectionHeading" : "pageHeading");
@@ -518,12 +638,14 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
     if (!treeView) {
         auto* page = this;
         auto* search = new QLineEdit(page);
-        search->setObjectName(canonical ? "codeFilter" : "frequencyFilter");
-        search->setPlaceholderText(tr("Filter symbols..."));
-        search->setAccessibleName(tr("Filter symbols"));
+        search->setObjectName(compact ? "compactFilter" : canonical ? "codeFilter" : "frequencyFilter");
+        search->setPlaceholderText(canonical ? tr("Symbol, byte or code…") : tr("Filter symbols…"));
+        search->setAccessibleName(canonical ? tr("Filter by symbol, byte or code") : tr("Filter symbols"));
+        search->setClearButtonEnabled(true);
         auto* empty = new QLabel(page);
-        auto* prefix = new QLabel(tr("Prefix-free"), page);
-        prefix->setProperty("role", "panelNote");
+        auto* prefix = new QLabel(tr("✓  Prefix-free"), page);
+        prefix->setProperty("role", "codeBadge");
+        prefix->setToolTip(tr("No code is the beginning of another code."));
         toolbar->addWidget(prefix);
         auto* verified = new QLabel(tr("✓"), page);
         verified->setAlignment(Qt::AlignCenter);
@@ -532,16 +654,29 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
         verified->setFixedSize(20, 20);
         toolbar->addWidget(verified);
         auto* model = new SymbolModel(canonical, compact, page);
-        auto* proxy = new QSortFilterProxyModel(page);
+        auto* codeFilter = canonical && !compact ? new CodeFilter(page) : nullptr;
+        auto* proxy = codeFilter ? codeFilter : new QSortFilterProxyModel(page);
         proxy->setSourceModel(model);
         proxy->setFilterKeyColumn(-1);
         proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
         proxy->setSortRole(Qt::UserRole);
         auto* table = new QTableView(page);
-        table->setObjectName(compact ? (canonical ? "studioCodes" : "studioFrequencies") :
+        table->setObjectName(view == View::PlaygroundCodes ? "playgroundCodes" :
+            compact ? (canonical ? "studioCodes" : "studioFrequencies") :
             (canonical ? "compressionCodeTable" : "compressionFrequencyTable"));
         table->setModel(proxy);
-        auto* header = new SymbolHeader(table, compact, compact && !canonical ? 4 : 5);
+        if (view == View::PlaygroundCodes) {
+            trace_ = [table, proxy](int symbol) {
+                for (int row = 0; row < proxy->rowCount(); ++row) {
+                    if (proxy->index(row, 1).data().toInt() == symbol) {
+                        table->setCurrentIndex(proxy->index(row, 0));
+                        return;
+                    }
+                }
+                table->setCurrentIndex({});
+            };
+        }
+        auto* header = new SymbolHeader(table, compact, canonical);
         connect(table, &QTableView::clicked, this, [this](const QModelIndex& index) {
             emit symbolPicked(index.siblingAtColumn(1).data(Qt::UserRole).toInt());
         });
@@ -549,12 +684,18 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
         if (compact) {
             table->sortByColumn(-1, Qt::AscendingOrder);
         } else {
-            table->sortByColumn(canonical ? 3 : 2, canonical ? Qt::AscendingOrder : Qt::DescendingOrder);
+            table->sortByColumn(canonical ? 4 : 2, canonical ? Qt::AscendingOrder : Qt::DescendingOrder);
         }
         table->setSelectionBehavior(QAbstractItemView::SelectRows);
         table->verticalHeader()->hide();
         if (canonical) {
-            table->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+            using Cell = CodeCellDelegate::Cell;
+            table->setItemDelegateForColumn(0, new CodeCellDelegate(Cell::Symbol, compact, table));
+            table->setItemDelegateForColumn(compact ? 2 : 3, new CodeCellDelegate(Cell::Code, compact, table));
+            table->setItemDelegateForColumn(model->columnCount() - 1, new CodeCellDelegate(Cell::Contribution, compact, table));
+            table->setSelectionMode(QAbstractItemView::SingleSelection);
+            table->setCursor(Qt::PointingHandCursor);
+            table->setWordWrap(false);
             table->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
         } else {
             table->setItemDelegateForColumn(4, new FrequencyBar(table));
@@ -565,7 +706,7 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
         empty->setProperty("role", "muted");
         table->setShowGrid(false);
         table->setAlternatingRowColors(true);
-        table->verticalHeader()->setDefaultSectionSize(36);
+        table->verticalHeader()->setDefaultSectionSize(canonical ? 42 : 36);
         if (compact) {
             search->hide();
             table->setCursor(Qt::PointingHandCursor);
@@ -580,7 +721,52 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
         }
         layout->addWidget(empty, compact ? 1 : 0);
         layout->addWidget(table, 1);
-        connect(search, &QLineEdit::textChanged, proxy, &QSortFilterProxyModel::setFilterFixedString);
+        if (codeFilter) {
+            connect(search, &QLineEdit::textChanged, codeFilter, &CodeFilter::search);
+            search->setToolTip(tr("Enter a symbol, byte number, hex value (0x41), or complete code."));
+            auto* summary = new QLabel;
+            summary->setProperty("role", "muted");
+            toolbar->insertWidget(toolbar->count() - 1, summary);
+            auto* footer = new QHBoxLayout;
+            auto* details = new QLabel;
+            details->setObjectName("contributionDetails");
+            details->setProperty("role", "strong");
+            details->setTextFormat(Qt::PlainText);
+            details->setWordWrap(true);
+            footer->addWidget(details, 1);
+            auto* inspect = new QPushButton(tr("View in tree"));
+            inspect->setObjectName("traceCode");
+            decorate(inspect, Glyph::Tree);
+            footer->addWidget(inspect);
+            layout->addLayout(footer);
+            const auto describe = [=, this] {
+                const auto current = table->currentIndex();
+                inspect->setEnabled(current.isValid());
+                summary->setText(proxy->rowCount() == model->rowCount() ? tr("%1 codes").arg(model->rowCount())
+                    : tr("%1 of %2 codes").arg(proxy->rowCount()).arg(model->rowCount()));
+                if (!current.isValid() || !report_ || !report_->payloadBits) {
+                    details->setText(model->rowCount() && !proxy->rowCount() ? tr("No matching symbols") : QString{});
+                    return;
+                }
+                const auto bits = current.siblingAtColumn(5).data().toULongLong();
+                details->setText(tr("%1    ·    %2 × %3 = %4 bits    ·    %5% of %6 payload bits")
+                    .arg(current.siblingAtColumn(0).data().toString(), current.siblingAtColumn(2).data().toString(),
+                        current.siblingAtColumn(4).data().toString(), QString::number(bits),
+                        QString::number(100. * bits / report_->payloadBits, 'f', 1), QString::number(report_->payloadBits)));
+            };
+            const auto selectFirst = [table, describe] {
+                table->setCurrentIndex(table->model()->index(0, 0));
+                describe();
+            };
+            connect(table->selectionModel(), &QItemSelectionModel::currentRowChanged, this, describe);
+            connect(proxy, &QAbstractItemModel::modelReset, this, selectFirst);
+            connect(search, &QLineEdit::textChanged, this, selectFirst);
+            connect(inspect, &QPushButton::clicked, this, [this, table] {
+                emit inspectSymbol(table->currentIndex().siblingAtColumn(1).data().toInt());
+            });
+        } else {
+            connect(search, &QLineEdit::textChanged, proxy, &QSortFilterProxyModel::setFilterFixedString);
+        }
         updateView_ = [=, this](const format::CompressionSnapshot& report) {
             search->clear();
             model->setReport(report);
@@ -591,8 +777,9 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
                 ? tr("Build Tree assigns a binary code to each distinct byte.")
                 : tr("Open a file and choose Build Tree to count its bytes."));
             empty->setVisible(!populated);
-            prefix->setVisible(populated && canonical && !compact);
-            verified->setVisible(populated && canonical);
+            const bool valid = populated && canonical && application::hasVerifiedCodebook(*report);
+            prefix->setVisible(valid && !compact);
+            verified->setVisible(valid && compact);
             search->setEnabled(populated);
             if (compact) {
                 table->verticalHeader()->setSectionResizeMode(model->rowCount() >= 5 && model->rowCount() <= 10
@@ -634,6 +821,7 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
             decorate(fit, Glyph::Fit);
         }
         trace_ = [tree](int symbol) { tree->selectSymbol(symbol); };
+        progress_ = [tree](qreal edges) { tree->traceProgress(edges); };
         refreshTree_ = [this, tree] { tree->refreshColors(report_); };
         details->setWordWrap(true);
         details->setProperty("role", compact ? "legend" : "muted");
@@ -672,6 +860,11 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
 void CompressionAnalysis::traceSymbol(int symbol)
 {
     if (trace_) { trace_(symbol); }
+}
+
+void CompressionAnalysis::traceProgress(qreal edges)
+{
+    if (progress_) { progress_(edges); }
 }
 
 void CompressionAnalysis::refreshTheme()

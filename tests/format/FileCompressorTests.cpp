@@ -7,6 +7,42 @@ using namespace entrelis::format;
 
 using FileCompressorTest = FileTest;
 
+TEST_F(FileCompressorTest, ReplacesOnlyTheApprovedFileAfterSuccessfulEncoding)
+{
+    const auto source = directory / "input.bin";
+    const auto archive = directory / "output.huf";
+    const auto restored = directory / "decoded.bin";
+    const std::vector<Byte> bytes{0, 0xff, 0x0d, 0x0a, 0};
+    write(source, bytes);
+    write(archive, std::vector<Byte>{1, 2});
+    const auto approved = ExistingFile::inspect(archive);
+    FileCompressor compressor;
+    EXPECT_THROW(compressor.compressWithReport(source, archive), std::filesystem::filesystem_error);
+    EXPECT_THROW(compressor.compressWithReport(source, source, nullptr, ExistingFile::inspect(source)), std::runtime_error);
+    EXPECT_THROW(compressor.compressWithReport(source, source, nullptr, approved), std::runtime_error);
+    EXPECT_EQ(read(source), bytes);
+    EXPECT_EQ(read(archive), (std::vector<Byte>{1, 2}));
+    compressor.compressWithReport(source, archive, nullptr, approved);
+    FileDecompressor{}.decompress(archive, restored);
+    EXPECT_EQ(read(restored), bytes);
+}
+
+TEST_F(FileCompressorTest, RejectsChangedOrNewDestinationsDuringPublication)
+{
+    const auto file = directory / "output.bin";
+    const std::vector<Byte> first{0, 1};
+    const std::vector<Byte> changed{2, 3, 4};
+    detail::StagedOutput fresh(file);
+    write(file, first);
+    EXPECT_THROW(fresh.publish(), std::filesystem::filesystem_error);
+    EXPECT_EQ(read(file), first);
+    detail::StagedOutput approved(file, ExistingFile::inspect(file));
+    write(file, changed);
+    EXPECT_THROW(approved.publish(), std::runtime_error);
+    EXPECT_EQ(read(file), changed);
+    EXPECT_THROW(ExistingFile::inspect(directory), std::runtime_error);
+}
+
 TEST_F(FileCompressorTest, PacksEnglishTextIntoExactlyTheExpectedBits)
 {
     const auto source = directory / "english.txt";

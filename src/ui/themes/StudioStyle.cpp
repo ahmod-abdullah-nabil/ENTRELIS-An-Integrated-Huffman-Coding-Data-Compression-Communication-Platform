@@ -55,6 +55,11 @@ QPixmap artwork(Glyph glyph, const QColor& ink, int size)
     const auto line = [&](QPolygonF points) { p.drawPolyline(points); };
     const auto circle = [&](int x, int y, double r) { p.drawEllipse(QPointF(x, y), r, r); };
     switch (glyph) {
+    case Glyph::Warning:
+        circle(12, 12, 9.5);
+        p.drawLine(12, 7, 12, 13);
+        p.drawPoint(12, 17);
+        break;
     case Glyph::Leaf: {
         QPainterPath shape;
         shape.moveTo(1, 19);

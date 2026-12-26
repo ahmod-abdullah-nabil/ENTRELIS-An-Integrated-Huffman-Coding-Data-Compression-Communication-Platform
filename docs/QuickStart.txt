@@ -7,18 +7,25 @@ is included in bin.
 Explore the codec
 -----------------
 1. In Huffman Lab, open Tree construction and select Play. The highlighted
-   pair has the two smallest counts. The last step shows the actual codes.
-2. Open Playground and type ABBA. The encoded bits are 0110.
+   pair has the two smallest counts. Watch them join and find their sum
+   in the queue. The last step shows the actual codes.
+2. In Playground select Play to trace each highlighted bit. Pause mid-step
+   to inspect a branch. Type ABBA to produce the encoded bits 0110.
 3. Replace those bits with 101 to decode BAB. Select Reset bits, then use
    Next to trace one byte at a time. This exercise leaves your file alone.
+4. Open Codebook and sort by Bits contributed. Select a row to see its
+   count times code length. Choose View in tree to trace that byte.
 
 Restore an existing archive
 ---------------------------
 1. Drop examples\station-letter.huf into the window or select
    Decompression > Choose archive. The archive contains the code table.
-2. Check the verification result and preview the restored bytes.
-3. Select Save restored file. The original filename is suggested. If that
-   file already exists, a name ending in -decoded is suggested instead.
+2. Check the verification result and preview the restored bytes. Choose
+   Codebook to inspect the codes and return to Decompression to save.
+3. Select Save restored file for the original name or Save .bin for a raw
+   binary copy. Both save all verified bytes, including those beyond the
+   preview. Playground also has Save .bin for the edited bit stream's
+   decoded output.
 
 Ctrl+D restores the selected archive or prompts for one if none is open.
 Ctrl+Shift+O opens a different archive for preview. Canceling the save
@@ -49,7 +56,7 @@ Send in both directions on one computer
    the decoded text.
 4. To send a file, encode it or open an existing archive, then choose
    Send File.
-5. On receipt, use Inspect, Save .huf or Save decoded payload. The next
+5. On receipt, use Inspect, Save .huf, Save decoded or Save .bin. The next
    received archive replaces the previous one.
 
 To encrypt transfers, enter the same long password in both windows.
@@ -57,4 +64,5 @@ Without a password, use trusted networks only.
 Both stations need this version. Older ones cannot read new archives.
 The network limit is 16 MiB per archive. Desktop recovery is limited to
 256 MiB per file. Save to a filesystem with hard links, such as NTFS.
-Existing output files are preserved.
+For an existing file, check the path and choose Replace or Cancel.
+Cancel keeps the current file. Save again to choose a different name.

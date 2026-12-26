@@ -20,7 +20,7 @@ inline constexpr char emerald[] = "#0C7A5C";
 enum class Glyph {
     Leaf, Layers, Bars, Table, Tree, Network, Bits, Log, Open, Archive, Encode, Decode,
     Send, Reset, File, Sample, Moon, Sun, Fit, Up, Down, Arrow, Home, Settings, Laptop, Duplex, Menu,
-    Guide, Info, Exit
+    Guide, Info, Exit, Warning
 };
 
 void configureApplicationStyle(QApplication& application);

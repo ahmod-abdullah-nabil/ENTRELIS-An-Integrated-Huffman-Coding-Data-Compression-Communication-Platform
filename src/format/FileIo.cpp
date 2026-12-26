@@ -34,14 +34,22 @@ void writeBytes(std::ostream& output, std::span<const core::Byte> bytes)
     }
 }
 
-StagedOutput::StagedOutput(const fs::path& destination)
+StagedOutput::StagedOutput(const fs::path& destination, const Replacement& replacement, const fs::path& source)
+    : replacement_(replacement)
 {
     if (destination.empty() || destination.filename().empty()) {
         throw fs::filesystem_error("Invalid destination path", destination, std::make_error_code(std::errc::invalid_argument));
     }
     const auto absolute = fs::absolute(destination);
     destination_ = fs::canonical(absolute.parent_path()) / absolute.filename();
-    if (fs::exists(fs::symlink_status(destination_))) {
+    if (replacement_) {
+        if (*replacement_ != ExistingFile::inspect(destination_)) {
+            throw std::runtime_error("Destination changed. Choose the output file again.");
+        }
+        if (!source.empty() && fs::equivalent(source, destination_)) {
+            throw std::runtime_error("Choose an output file different from the input file.");
+        }
+    } else if (fs::exists(fs::symlink_status(destination_))) {
         throw fs::filesystem_error("Destination already exists", destination_, std::make_error_code(std::errc::file_exists));
     }
     std::random_device random;
@@ -99,18 +107,45 @@ void StagedOutput::publish()
     if (!output_) {
         throw std::ios_base::failure("Cannot finalize temporary output");
     }
-    // Unlike rename, hard-link creation never replaces a destination created concurrently.
-    fs::create_hard_link(temporary_, destination_);
+    if (replacement_) {
+        if (*replacement_ != ExistingFile::inspect(destination_)) {
+            throw std::runtime_error("Destination changed while saving. Choose the output file again.");
+        }
+        fs::rename(temporary_, destination_);
+    } else {
+        // A new destination may have appeared since the save dialog closed.
+        fs::create_hard_link(temporary_, destination_);
+    }
 }
 
 } // namespace entrelis::format::detail
 
 namespace entrelis::format {
 
-void copyToNewFile(const std::filesystem::path& source, const std::filesystem::path& destination)
+ExistingFile ExistingFile::inspect(const std::filesystem::path& path)
+{
+    namespace fs = std::filesystem;
+    const auto absolute = fs::absolute(path);
+    const auto target = fs::canonical(absolute.parent_path()) / absolute.filename();
+    if (!fs::is_regular_file(fs::symlink_status(target))) {
+        throw std::runtime_error("Only an existing regular file can be replaced.");
+    }
+    return {target, fs::file_size(target), fs::last_write_time(target)};
+}
+
+void writeFile(const std::filesystem::path& destination, std::span<const core::Byte> bytes,
+    const Replacement& replacement)
+{
+    detail::StagedOutput output(destination, replacement);
+    detail::writeBytes(output.stream(), bytes);
+    output.publish();
+}
+
+void copyFile(const std::filesystem::path& source, const std::filesystem::path& destination,
+    const Replacement& replacement)
 {
     auto input = detail::openInput(source);
-    detail::StagedOutput output(destination);
+    detail::StagedOutput output(destination, replacement, source);
     detail::Buffer buffer;
     while (!input.eof()) {
         detail::writeBytes(output.stream(), detail::readChunk(input, buffer));
