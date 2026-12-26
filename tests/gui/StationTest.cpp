@@ -10,6 +10,7 @@
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFile>
@@ -27,6 +28,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QSettings>
+#include <QScopeGuard>
 #include <QSlider>
 #include <QSpinBox>
 #include <QSplitter>
@@ -35,6 +37,7 @@
 #include <QTemporaryDir>
 #include <QTextEdit>
 #include <QTimer>
+#include <QTreeView>
 #include <QVariantAnimation>
 #include <QtTest>
 
@@ -197,6 +200,7 @@ private slots:
     void collapsingLogMakesRoomForEveryView();
     void remembersPreferencesWithoutChangingTheOpenSession();
     void usesFoldersAndBuildsWithoutWriting();
+    void filtersFilesInThemedOpenDialogs();
     void savesShortcutsAndRestoresOnlyPreferences();
     void remembersPeerOnlyWhenEnabled();
     void exchangesMessagesWithOptionalEncryption();
@@ -1470,6 +1474,75 @@ void StationTest::remembersPreferencesWithoutChangingTheOpenSession()
     QVERIFY(reopened.findChild<QPlainTextEdit*>("operationLog")->isVisible());
     QCOMPARE(reopened.findChild<QTableView*>("studioCodes")->model()->rowCount(), 0);
     QVERIFY(!reopened.findChild<QPushButton*>("encodeArchive")->isEnabled());
+}
+
+void StationTest::filtersFilesInThemedOpenDialogs()
+{
+    // The picker must request the Qt browser itself, as it does outside the test suite.
+    qApp->setAttribute(Qt::AA_DontUseNativeDialogs, false);
+    const auto restore = qScopeGuard([] { qApp->setAttribute(Qt::AA_DontUseNativeDialogs); });
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    QVERIFY(QDir(folder.path()).mkdir("Examples"));
+    writeFile(folder.filePath("station-letter.txt"), "English text");
+    writeFile(folder.filePath("station-letter.huf"), "archive");
+    writeFile(folder.filePath("telegram.bin"), "binary");
+    writeFile(folder.filePath("telegram.huf"), "archive");
+    MainWindow window;
+    window.show();
+    window.findChild<QLineEdit*>("inputFolder")->setText(folder.path());
+    for (bool archive : {false, true}) {
+        const bool dark = entrelis::ui::darkTheme(window);
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            const auto close = qScopeGuard([dialog] { dialog->reject(); });
+            QVERIFY(dialog->testOption(QFileDialog::DontUseNativeDialog));
+            QCOMPARE(dialog->fileMode(), QFileDialog::ExistingFile);
+            QCOMPARE(dialog->selectedNameFilter().contains("*.huf"), archive);
+            auto* search = dialog->findChild<QLineEdit*>("pickerSearch");
+            auto* view = dialog->findChild<QTreeView*>("treeView");
+            QVERIFY(search && view && view->isVisible());
+            const auto names = [&] {
+                QStringList files;
+                for (int i = 0; i < view->model()->rowCount(view->rootIndex()); ++i) {
+                    files << view->model()->index(i, 0, view->rootIndex()).data().toString();
+                }
+                return files;
+            };
+            QTRY_VERIFY(names().contains("telegram.huf"));
+            auto* buttons = dialog->findChild<QDialogButtonBox*>();
+            QVERIFY(buttons);
+            auto* open = buttons->button(QDialogButtonBox::Open);
+            QVERIFY(open && !open->isEnabled());
+            const auto index = view->model()->index(names().indexOf("telegram.huf"), 0, view->rootIndex());
+            QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->visualRect(index).center());
+            QVERIFY(open->isEnabled());
+            capturePopup(dialog, dark ? "picker-dark" : "picker-light");
+            QCOMPARE(dialog->grab().toImage().pixelColor(3, 100), QColor(dark ? "#080f19" : "#F2F5F0"));
+            const auto list = view->viewport()->grab().toImage();
+            QCOMPARE(list.pixelColor(8, list.height() - 8), QColor(dark ? "#142331" : "#ffffff"));
+            QTest::keyClick(dialog, Qt::Key_F, Qt::ControlModifier);
+            QTRY_VERIFY(search->hasFocus());
+            QTest::keyClicks(search, "LETTER");
+            QVERIFY(!open->isEnabled());
+            QVERIFY(names().contains("Examples"));
+            QVERIFY(names().contains("station-letter.huf"));
+            QVERIFY(!names().contains("telegram.huf"));
+            QCOMPARE(QDir(folder.path()), dialog->directory());
+            search->clear();
+            QVERIFY(names().contains("telegram.huf"));
+            QTest::keyClicks(search, "no match");
+            const auto subfolder = view->model()->index(names().indexOf("Examples"), 0, view->rootIndex());
+            QVERIFY(subfolder.isValid());
+            view->setCurrentIndex(subfolder);
+            QTest::keyClick(view, Qt::Key_Return);
+            QTRY_COMPARE(dialog->directory(), QDir(folder.filePath("Examples")));
+            QVERIFY(search->text().isEmpty());
+        });
+        window.findChild<QPushButton*>(archive ? "openArchive" : "openSource")->click();
+        window.findChild<QPushButton*>("toggleTheme")->click();
+    }
 }
 
 void StationTest::usesFoldersAndBuildsWithoutWriting()

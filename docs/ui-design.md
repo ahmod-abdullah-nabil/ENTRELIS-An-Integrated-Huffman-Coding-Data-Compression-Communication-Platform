@@ -4,6 +4,10 @@ By default the desktop opens in Compression Studio with an in-memory sample of 5
 
 Both themes use the native Windows frame, a botanical navigation rail and a single station menu in the top right. Qt embeds the rail artwork and stylesheet in the application. The banner, tree background, icons and file tile are drawn at runtime. The zoom indicator reflects the actual tree scale. A theme change preserves the current path, manual zoom and symbol filters.
 
+## Opening files
+
+**Open File** and **Open Archive** share a picker in the current station theme. Use the sidebar to jump to common folders or the folder controls to navigate. **Ctrl+F** filters filenames in the current folder without hiding subfolders. The filter clears when you enter another folder. **File type** limits the list by extension. Open Archive starts with `.huf` files and still verifies the archive contents before decompression. Press Escape to cancel without changing the session.
+
 ## Station menu and help
 
 Open the three-line button beside the theme switch to access file and codec actions, Settings, Walkthrough, About ENTRELIS, Reset and Exit. Menu commands share the toolbar's availability and customized shortcuts. **Switch page** marks the current workspace and includes the Activity Log toggle.

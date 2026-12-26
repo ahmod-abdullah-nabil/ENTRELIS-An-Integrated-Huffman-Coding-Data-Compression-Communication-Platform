@@ -11,6 +11,7 @@
 #include "persistence/settings/Preferences.hpp"
 #include "themes/StudioStyle.hpp"
 #include "widgets/CompressionViews.hpp"
+#include "widgets/OpenFileDialog.hpp"
 #include "widgets/PanelSplitter.hpp"
 #include "widgets/StationHelp.hpp"
 #include "widgets/StudioArtwork.hpp"
@@ -1223,7 +1224,7 @@ void Station::status(const QString& text)
 
 void Station::openSource()
 {
-    const auto path = QFileDialog::getOpenFileName(this, tr("Open file"), settings_->inputFolder(), tr("All files (*);;Text (*.txt);;Huffman archives (*.huf)"));
+    const auto path = chooseInputFile(this, settings_->inputFolder(), InputKind::Source);
     if (!path.isEmpty()) { openPath(path, path.endsWith(".huf", Qt::CaseInsensitive)); }
 }
 
@@ -1248,7 +1249,7 @@ void Station::openPath(const QString& path, bool archive)
 
 void Station::openArchive(bool saveAfter)
 {
-    const auto path = QFileDialog::getOpenFileName(this, tr("Open archive"), settings_->inputFolder(), tr("Huffman archives (*.huf);;All files (*)"));
+    const auto path = chooseInputFile(this, settings_->inputFolder(), InputKind::Archive);
     if (path.isEmpty()) { return; }
     verifyPath(path, saveAfter);
 }

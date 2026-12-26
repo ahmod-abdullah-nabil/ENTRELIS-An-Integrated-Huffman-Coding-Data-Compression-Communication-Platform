@@ -6,21 +6,22 @@ QWidget[role="archiveDrop"] {
 }
 QPlainTextEdit#restoredFilePreview { background: @surface; color: @ink; padding: 14px; border: none; border-radius: 10px; }
 QLabel#decodeMessage { padding: 6px 10px; background: @surface; border: 1px solid @stroke; border-radius: 8px; }
-QWidget#preferences QComboBox {
+QWidget#preferences QComboBox, QFileDialog#stationPicker QComboBox {
     background: @tint; border: 1px solid @rim; border-radius: 8px;
     padding: 6px 28px 6px 10px; min-height: 20px; combobox-popup: 0;
 }
-QWidget#preferences QComboBox:hover, QWidget#preferences QComboBox:focus, QWidget#preferences QComboBox:on { border-color: @accent; }
-QWidget#preferences QComboBox::drop-down { width: 28px; border: none; }
-QWidget#preferences QComboBox::down-arrow { image: url(:/studio/icons/chevron-dark.svg); width: 16px; height: 16px; }
+QWidget#preferences QComboBox:hover, QWidget#preferences QComboBox:focus, QWidget#preferences QComboBox:on,
+QFileDialog#stationPicker QComboBox:hover, QFileDialog#stationPicker QComboBox:focus, QFileDialog#stationPicker QComboBox:on { border-color: @accent; }
+QWidget#preferences QComboBox::drop-down, QFileDialog#stationPicker QComboBox::drop-down { width: 28px; border: none; }
+QWidget#preferences QComboBox::down-arrow, QFileDialog#stationPicker QComboBox::down-arrow { image: url(:/studio/icons/chevron-dark.svg); width: 16px; height: 16px; }
 QFrame#choicePopup { background: transparent; border: none; }
-QWidget#preferences QComboBox QListView {
+QWidget#preferences QComboBox QListView, QFileDialog#stationPicker QComboBox QListView {
     background: @surface; color: @ink; outline: none;
     border: 1px solid @rim; border-radius: 10px; padding: 5px;
     selection-background-color: @selected; selection-color: @ink;
 }
-QWidget#preferences QComboBox QListView::item { padding: 6px 32px 6px 9px; min-height: 20px; border-radius: 6px; }
-QWidget#preferences QComboBox QListView::item:selected { background: @selected; color: @ink; }
+QWidget#preferences QComboBox QListView::item, QFileDialog#stationPicker QComboBox QListView::item { padding: 6px 32px 6px 9px; min-height: 20px; border-radius: 6px; }
+QWidget#preferences QComboBox QListView::item:selected, QFileDialog#stationPicker QComboBox QListView::item:selected { background: @selected; color: @ink; }
 QWidget#preferences QKeySequenceEdit QLineEdit { color: @accent; font-weight: 600; padding: 4px 8px; }
 QWidget#preferences QCheckBox { spacing: 8px; min-height: 22px; }
 QCheckBox::indicator { width: 16px; height: 16px; border-radius: 4px; background: @tint; border: 1px solid @disabled; }
@@ -39,6 +40,33 @@ QMenu::separator { height: 1px; background: @rule; margin: 5px 8px; }
 QMenu::icon { margin-left: 7px; }
 QMenu::right-arrow { margin-right: 8px; }
 /* Modal windows can inherit the station's text color but keep the system window background. */
+QFileDialog#stationPicker { background: @canvas; }
+QWidget#pickerHeader {
+    background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 @ridge,stop:1 @surface);
+    border-bottom: 1px solid @stroke;
+}
+QLabel#pickerIcon { background: @surface; border: 1px solid @rim; border-radius: 12px; }
+QFileDialog#stationPicker QLineEdit, QFileDialog#stationPicker QComboBox { background: @surface; min-height: 20px; }
+QFileDialog#stationPicker QLabel#lookInLabel, QFileDialog#stationPicker QLabel#fileNameLabel,
+QFileDialog#stationPicker QLabel#fileTypeLabel { color: @muted; font-weight: 600; }
+QFileDialog#stationPicker QToolButton {
+    background: @surface; border: 1px solid @stroke; border-radius: 7px; padding: 6px;
+}
+QFileDialog#stationPicker QToolButton:disabled { background: @tint; }
+QFileDialog#stationPicker QToolButton:hover, QFileDialog#stationPicker QToolButton:focus { border-color: @accent; }
+QFileDialog#stationPicker QToolButton:pressed, QFileDialog#stationPicker QToolButton:checked { background: @selected; border-color: @accent; }
+QFileDialog#stationPicker QTreeView, QFileDialog#stationPicker QListView#listView, QFileDialog#stationPicker QListView#sidebar {
+    background: @surface; alternate-background-color: @tint; border: 1px solid @stroke; border-radius: 9px;
+    selection-background-color: @selected; selection-color: @ink; padding: 4px; outline: none;
+}
+QFileDialog#stationPicker QTreeView:focus, QFileDialog#stationPicker QListView#listView:focus,
+QFileDialog#stationPicker QListView#sidebar:focus { border-color: @accent; }
+QFileDialog#stationPicker QTreeView::item, QFileDialog#stationPicker QListView::item { padding: 6px; }
+QFileDialog#stationPicker QListView#sidebar::item { padding: 9px 7px; border-radius: 6px; }
+QFileDialog#stationPicker QTreeView::item:hover:!selected, QFileDialog#stationPicker QListView::item:hover:!selected { background: @ridge; }
+QFileDialog#stationPicker QTreeView::item:selected, QFileDialog#stationPicker QListView::item:selected { background: @selected; color: @ink; }
+QFileDialog#stationPicker QHeaderView::section { padding: 7px 6px; }
+QFileDialog#stationPicker QPushButton { min-width: 80px; min-height: 20px; }
 QMessageBox { background: @surface; color: @ink; }
 QMessageBox QLabel { color: @ink; }
 QMessageBox#confirmReplace QLabel#qt_msgbox_label {

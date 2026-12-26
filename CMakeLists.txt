@@ -69,6 +69,8 @@ if(ENTRELIS_BUILD_GUI)
         src/ui/widgets/CodeCellDelegate.hpp
         src/ui/widgets/CompressionViews.cpp
         src/ui/widgets/CompressionViews.hpp
+        src/ui/widgets/OpenFileDialog.cpp
+        src/ui/widgets/OpenFileDialog.hpp
         src/ui/widgets/PanelSplitter.cpp
         src/ui/widgets/PanelSplitter.hpp
         src/ui/widgets/StationHelp.cpp

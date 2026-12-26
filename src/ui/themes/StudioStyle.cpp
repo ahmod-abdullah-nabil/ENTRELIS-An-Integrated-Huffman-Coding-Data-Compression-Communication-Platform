@@ -55,6 +55,15 @@ QPixmap artwork(Glyph glyph, const QColor& ink, int size)
     const auto line = [&](QPolygonF points) { p.drawPolyline(points); };
     const auto circle = [&](int x, int y, double r) { p.drawEllipse(QPointF(x, y), r, r); };
     switch (glyph) {
+    case Glyph::Search:
+        circle(10, 10, 6.5);
+        p.drawLine(15,15,21,21);
+        break;
+    case Glyph::NewFolder:
+        line({{2,19},{2,5},{9,5},{11,7},{22,7},{22,19},{2,19}});
+        p.drawLine(9,13,15,13);
+        p.drawLine(12,10,12,16);
+        break;
     case Glyph::Warning:
         circle(12, 12, 9.5);
         p.drawLine(12, 7, 12, 13);

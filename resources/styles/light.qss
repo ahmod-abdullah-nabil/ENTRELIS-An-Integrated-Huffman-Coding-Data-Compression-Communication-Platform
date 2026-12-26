@@ -63,7 +63,7 @@ QLabel#decodeMessage[error="true"] { background: #FFF5F1; border-color: #EBC9BC;
 QPushButton#themeLight:checked { background: @tea; color: @pine; }
 QWidget#preferences QComboBox, QLineEdit, QSpinBox { background: #FCFEFC; }
 QWidget#preferences QKeySequenceEdit QLineEdit { background: @tint; color: @pine; }
-QWidget#preferences QComboBox::down-arrow { image: url(:/studio/icons/chevron.svg); width: 16px; height: 16px; }
+QWidget#preferences QComboBox::down-arrow, QFileDialog#stationPicker QComboBox::down-arrow { image: url(:/studio/icons/chevron.svg); width: 16px; height: 16px; }
 QCheckBox::indicator { background: white; border-color: #7CA398; }
 QCheckBox::indicator:hover { border-color: @pine; background: #EEF7F1; }
 QCheckBox::indicator:checked { background: @accent; }
