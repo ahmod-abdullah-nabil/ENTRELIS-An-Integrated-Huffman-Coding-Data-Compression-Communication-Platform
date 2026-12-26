@@ -4,10 +4,7 @@
 
 [**Watch the 66-second demo**](docs/media/entrelis-demo.mp4) · [Download MP4](docs/media/entrelis-demo.mp4?raw=1) · [Install](#install-or-update-on-windows) · [Build](#build-from-source) · [CLI](#command-line) · [Connect two stations](#connect-two-stations) · [Assignment checklist](docs/testing.md#assignment-checklist)
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/studio-light.png">
-  <img src="docs/images/studio-dark.png" alt="Compression Studio showing the 600-byte sample, its Huffman tree, code tiles, contribution bars and packed archive bytes." width="100%">
-</picture>
+<img src="docs/images/studio-dark.png" alt="Compression Studio in dark mode showing the 600-byte sample, its Huffman tree, code tiles, contribution bars and packed archive bytes." width="100%">
 
 | In the demo | Try it yourself |
 | --- | --- |
@@ -17,7 +14,7 @@
 | 0:48 · Decompression | [Open the archive directly](#restore-a-file-directly), check the CRC32 and save the decoded bytes. |
 | 1:01 · Network Center | [Exchange files and messages](#connect-two-stations) between two local windows. |
 
-**[Light Studio](docs/images/studio-light.png) · [Dark Studio](docs/images/studio-dark.png) · [Compression results](docs/results.md) · [Benchmarks](docs/benchmarks.md) · [Technical guides](#technical-guides)**
+**[Full-size Studio screenshot](docs/images/studio-dark.png) · [Compression results](docs/results.md) · [Benchmarks](docs/benchmarks.md) · [Technical guides](#technical-guides)**
 
 ## Install or update on Windows
 
