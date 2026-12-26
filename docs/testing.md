@@ -26,7 +26,7 @@ The [transport test](../tests/networking/DuplexTest.cpp) holds back both acknowl
 
 The [CI workflow](../.github/workflows/ci.yml) builds the Qt-free codec and CLI on Linux and the full Qt station on Windows. Timing results are informational. Round-trip mismatches fail the job. The Windows job packages the tested build, and a version tag can stage a draft release after both test jobs pass.
 
-Huffman Lab tests check the real queue order, including ties and all 256 byte values, compare the editable decoder with the core on packed inputs, and exercise pause, replay, Unicode highlighting, invalid edits and reset. Set `ENTRELIS_DEMO` to an existing capture directory and run `entrelis_shell_tests renderDemo` on Windows to record the UI frames used by the [demo](media/entrelis-demo.mp4). The test uses isolated preferences and bundled examples.
+Huffman Lab tests check the real queue order, including ties and all 256 byte values, compare the editable decoder with the core on packed inputs, and exercise pause, replay, Unicode highlighting, invalid edits and reset. The [demo](media/entrelis-demo.mp4) uses the same controls and the bundled examples.
 
 | Suite | Coverage |
 | --- | --- |
@@ -59,3 +59,22 @@ The theme test switches from light to dark and back, checking code colors, tree 
 The Lab test `animatesMergesAndTracesIndividualBits` checks intermediate merge frames, pause and resume, changing speed during a merge, theme changes mid-trace, whitespace in edited bits, scrubbing, and playback of a single byte. Set `ENTRELIS_SCREENSHOTS` to an existing folder to capture both branch directions and the formation of a parent.
 
 Format tests also verify compression reports against known frequencies, tree relationships, canonical codes, and bytes from the published archive. A publication-race fixture verifies that the final stage fails, temporary output is cleaned up, and an existing archive is preserved.
+
+## Refresh the screenshots and demo
+
+Use the Windows desktop build with Qt Test, a display at 100% scale and PowerShell 7. The optional video step needs FFmpeg with libass and libx264. Run from the repository root. Use a temporary folder with a neutral name if you plan to publish the captures, since file dialogs show the path.
+
+```powershell
+$capture = (New-Item -ItemType Directory -Force out/showcase).FullName
+$env:ENTRELIS_SCREENSHOTS = (New-Item -ItemType Directory -Force "$capture/screens").FullName
+$env:ENTRELIS_DEMO = (New-Item -ItemType Directory -Force "$capture/frames").FullName
+$env:QT_QPA_PLATFORM = 'windows'
+$tests = '.\out\build\windows-x64-dev\entrelis_shell_tests.exe'
+& $tests renderStudio resizesStudioAndRestoresOnlyTheLayout renderDemo
+if ($LASTEXITCODE) { throw 'Capture failed.' }
+$script = (Resolve-Path docs/media/BuildDemo.ps1).Path
+Push-Location $capture
+try { & $script } finally { Pop-Location }
+```
+
+`renderDemo` samples the Qt animations at 25 frames per second. It opens the example letter, encodes an 830-byte archive and compares the restored binary copy with the original. `renderStudio` captures both themes and sends a real archive over loopback. Review the files under `out/showcase` before copying any media into `docs`. The script leaves the checked-in files alone.

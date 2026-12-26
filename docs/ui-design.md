@@ -8,6 +8,10 @@ Both themes use the native Windows frame, a botanical navigation rail and a sing
 
 **Open File** and **Open Archive** share a picker in the current station theme. Use the sidebar to jump to common folders or the folder controls to navigate. **Ctrl+F** filters filenames in the current folder without hiding subfolders. The filter clears when you enter another folder. **File type** limits the list by extension. Open Archive starts with `.huf` files and still verifies the archive contents before decompression. Press Escape to cancel without changing the session.
 
+| Open File | Open Archive |
+| --- | --- |
+| ![Light picker showing the example text files](images/open-file-light.png) | ![Dark picker with the filtered archive selected](images/open-archive-dark.png) |
+
 ## Station menu and help
 
 Open the three-line button beside the theme switch to access file and codec actions, Settings, Walkthrough, About ENTRELIS, Reset and Exit. Menu commands share the toolbar's availability and customized shortcuts. **Switch page** marks the current workspace and includes the Activity Log toggle.
@@ -83,6 +87,10 @@ During playback the highlighted bit in the editor follows the moving tree marker
 
 Both players support Previous, Play, Pause, Next, Replay, scrubbing and speeds from 0.5× to 4×. A single animation clock per player keeps the views synchronized. Leaving a view pauses playback. Changing speed preserves the current fraction of the step. Editing the stream stops the old animation and rebuilds the trace.
 
+| Tree construction | Playground |
+| --- | --- |
+| ![Merging counts of 150 and 200 to form a parent of 350](images/tree-construction-dark.png) | ![Tracing the last bit of the three-bit code for B](images/playground-dark.png) |
+
 ## Messages
 
 Type in the **Message** field and press Enter or choose **Send**. The station Huffman codes the text in memory, sends it as one archive and waits for verification. Each entry in the conversation shows the decoded text, the size before and after coding, and the first bits of the payload. The text stays in the field if the transfer fails. Messages leave the open file and the last received archive unchanged. The conversation is kept in memory until Reset or exit.
@@ -96,6 +104,8 @@ The line above the connection fields shows whether transfers are encrypted. It r
 Opening an archive decodes it in temporary storage on a worker thread. Verification enforces the 256 MiB output limit and checks the header, bit stream, padding and CRC32 before exposing the result. Failed opens keep the previous selection and identify it in the warning. A newly encoded local archive is verified when first restored.
 
 **Save restored file** suggests the original filename when available. **Save .bin** suggests a name ending in `-decoded.bin`. Both actions write the entire verified byte stream with no text conversion or extra header. These choices are also available for received archives in Network Center.
+
+![Replacement dialog showing the selected binary file, its path and the default Cancel action](images/replace-dark.png)
 
 When a selected path exists, the desktop shows the filename and full path in the active station theme. **Replace** has a warning outline. **Cancel** is the default. Pressing Escape also cancels and preserves the file and preview. Confirmation applies to that save only. The writer stages the result before replacing the file and checks for changes in size or modification time. An encoder cannot replace its input, and a decoder cannot replace the archive it is reading.
 

@@ -6,7 +6,10 @@ Explore Huffman coding one byte at a time, from the first merge to the restored 
 
 1. Open **Huffman Lab → Tree construction** and press **Play**. Watch the two lightest nodes merge at each step. The last view shows how the code lengths become canonical bit patterns.
 2. In **Playground**, type `ABBA`. Change the bits from `0110` to `101` and watch the output become `BAB`. **Reset bits** restores the original encoding. Use **Next** to follow the highlighted path.
-3. Drop `examples\station-letter.huf` into the app. Verify the 1,372 restored bytes, then save a copy. The archive contains its own codebook.
+3. Press **Ctrl+Shift+O** to open the archive picker. Browse to `examples`, press **Ctrl+F** and type `station`. Open `station-letter.huf` and check that all 1,372 bytes pass verification.
+4. Choose **Save restored file** or **Save .bin**. Both write the complete decoded file. If the destination exists, check the path and choose **Replace** or **Cancel**.
+
+The accompanying 66-second demo also shows the Codebook, the Bit Inspector and a verified transfer in Network Center.
 
 ## Windows x64
 

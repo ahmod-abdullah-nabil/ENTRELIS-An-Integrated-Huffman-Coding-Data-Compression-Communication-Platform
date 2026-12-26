@@ -777,31 +777,53 @@ void StationTest::renderDemo()
 {
     const auto folder = qEnvironmentVariable("ENTRELIS_DEMO");
     if (folder.isEmpty()) { return; }
+    QTemporaryDir workspace(QDir::tempPath() + "/ENTRELIS-XXXXXX");
+    QVERIFY(workspace.isValid());
+    const QDir examples(workspace.filePath("Examples"));
+    QVERIFY(examples.mkpath("."));
+    const QDir restored(workspace.filePath("Restored"));
+    QVERIFY(restored.mkpath("."));
+    const auto letter = examples.filePath("station-letter.txt");
+    const auto archive = examples.filePath("station-letter.huf");
+    const auto source = QFileInfo(QFINDTESTDATA("../../examples/input/station-letter.txt")).dir();
+    for (const auto& file : source.entryList({"*.txt"}, QDir::Files)) {
+        QVERIFY(QFile::copy(source.filePath(file), examples.filePath(file)));
+    }
+    QVERIFY(QFileInfo::exists(letter));
     MainWindow window;
     window.setAttribute(Qt::WA_DontShowOnScreen);
     window.resize(1440, 874);
     window.show();
-    const auto click = [&](const char* name) { window.findChild<QPushButton*>(name)->click(); };
+    const auto button = [&](const char* name) { return window.findChild<QPushButton*>(name); };
+    const auto click = [&](const char* name) { button(name)->click(); };
     const auto capture = [&](const QString& name, int delay = 90) {
         QTest::qWait(delay);
         QVERIFY(window.grab().save(folder + "/" + name + ".png"));
     };
     if (!window.property("stationDark").toBool()) { click("toggleTheme"); }
     capture("studio");
+    click("nav2");
+    auto* codes = window.findChild<QTableView*>("compressionCodeTable");
+    codes->sortByColumn(5, Qt::DescendingOrder);
+    codes->selectRow(0);
+    capture("codebook");
+    // Step the real animations at 25 fps, independent of disk and rendering speed.
+    const auto animate = [&](const char* control, const QString& name) {
+        auto* motion = window.findChild<QVariantAnimation*>(control);
+        QCOMPARE(motion->state(), QAbstractAnimation::Running);
+        motion->pause();
+        for (int frame = 0; frame < 30; ++frame) {
+            motion->setCurrentTime(frame * motion->duration() / 30);
+            capture(name + "-" + QString::number(frame), 1);
+        }
+        motion->setCurrentTime(motion->duration());
+    };
     click("nav3");
     click("labConstruction");
     capture("merge0");
     for (int i = 1; i <= 6; ++i) {
         click("mergeNext");
-        if (i <= 5) {
-            auto* rise = window.findChild<QVariantAnimation*>("mergeRise");
-            rise->pause();
-            for (int frame = 0; frame < 6; ++frame) {
-                rise->setCurrentTime(frame * rise->duration() / 6);
-                capture(QString("rise%1-%2").arg(i).arg(frame), 1);
-            }
-            rise->stop();
-        }
+        if (i <= 5) { animate("mergeRise", QString("rise%1").arg(i)); }
         capture(QString("merge%1").arg(i));
     }
     click("labPlayground");
@@ -812,27 +834,80 @@ void StationTest::renderDemo()
         input->insertPlainText(letter);
         capture(QString("text%1").arg(input->toPlainText().size()));
     }
-    for (int i = 1; i <= 6; ++i) {
+    for (int i = 1; i <= 3; ++i) {
         click("byteNext");
+        animate("byteTrace", QString("trace%1").arg(i));
         capture(QString("byte%1").arg(i));
     }
     auto* bits = window.findChild<QPlainTextEdit*>("labBits");
-    bits->setPlainText(bits->toPlainText() + "1");
-    capture("incomplete");
-    click("resetBits");
-    capture("reset");
+    input->setPlainText("ABBA");
+    capture("abba");
+    bits->setPlainText("101");
+    QCOMPARE(window.findChild<QPlainTextEdit*>("labOutput")->toPlainText(), "BAB");
+    capture("edited");
+
+    window.findChild<QLineEdit*>("inputFolder")->setText(examples.path());
+    const auto pick = [&](const QString& path, const QString& name) {
+        QTimer::singleShot(0, &window, [&] {
+            auto* picker = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            QVERIFY(picker);
+            auto close = qScopeGuard([picker] { picker->reject(); });
+            // Keep personal folders and saved shortcuts out of the recording.
+            picker->setSidebarUrls({QUrl::fromLocalFile(examples.path()), QUrl::fromLocalFile(restored.path())});
+            auto* view = picker->findChild<QTreeView*>("treeView");
+            QVERIFY(view);
+            const auto fileIndex = [&] {
+                return view->model()->match(view->model()->index(0, 0, view->rootIndex()),
+                    Qt::DisplayRole, QFileInfo(path).fileName(), 1, Qt::MatchExactly).value(0);
+            };
+            QTRY_VERIFY(fileIndex().isValid());
+            QTest::qWait(100);
+            QVERIFY(picker->grab().save(folder + "/" + name + ".png"));
+            auto* search = picker->findChild<QLineEdit*>("pickerSearch");
+            search->setFocus();
+            QTest::keyClicks(search, "station");
+            QTest::qWait(100);
+            QVERIFY(fileIndex().isValid());
+            QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, view->visualRect(fileIndex()).center());
+            QCOMPARE(picker->selectedFiles().value(0), path);
+            QVERIFY(picker->grab().save(folder + "/" + name + "-filter.png"));
+            close.dismiss();
+            QMetaObject::invokeMethod(picker, "accept");
+        });
+        click(path == letter ? "openSource" : "openArchive");
+    };
+    click("nav0");
     click("toggleTheme");
-    click("byteNext");
-    capture("light");
-    dropArchive(window, QFINDTESTDATA("../../examples/output/station-letter.huf"));
-    QTRY_VERIFY(window.findChild<QPushButton*>("saveRestored")->isEnabled());
+    capture("lightStudio");
+    pick(letter, "open-file");
+    QTRY_VERIFY(button("buildTree")->isEnabled());
+    click("buildTree");
+    QTRY_VERIFY(button("encodeArchive")->isEnabled());
+    capture("analyzed");
+    selectFile(button("encodeArchive"), archive);
+    QTRY_VERIFY(button("sendArchive")->isEnabled());
+    QCOMPARE(QFileInfo(archive).size(), 830);
+    capture("encoded");
+    click("nav2");
+    codes->sortByColumn(5, Qt::DescendingOrder);
+    codes->selectRow(0);
+    capture("letter-codes");
+    click("nav5");
+    capture("inspector");
+    click("toggleTheme");
+    click("nav8");
+    capture("decoder");
+    pick(archive, "open-archive");
+    QTRY_VERIFY(button("saveRestored")->isEnabled());
     capture("restored");
-    click("nav3");
-    click("labExplorer");
-    capture("explorer");
-    click("labConstruction");
-    window.findChild<QSlider*>("mergePosition")->setValue(22);
-    capture("large", 350);
+    click("restoreHex");
+    capture("hex");
+    const auto binary = restored.filePath("station-letter.bin");
+    writeFile(binary, "previous copy");
+    selectOccupiedFile(button("saveDecodedBinary"), binary, true);
+    QTRY_VERIFY(button("saveDecodedBinary")->isEnabled());
+    QCOMPARE(entrelis::application::readPrefix(binary, 4096), entrelis::application::readPrefix(letter, 4096));
+    capture("saved");
 }
 
 void StationTest::renderStudio()
@@ -906,9 +981,16 @@ void StationTest::renderStudio()
         QTRY_VERIFY(from.findChild<QLineEdit*>("messageInput")->text().isEmpty());
     };
     for (auto* station : {&window, &peer}) { station->findChild<QLineEdit*>("sharedPassword")->setText("north bridge at noon"); }
+    dropArchive(peer, QFINDTESTDATA("../../examples/output/station-letter.huf"));
+    auto* send = peer.findChild<QPushButton*>("sendArchive");
+    QTRY_VERIFY(send->isEnabled());
+    send->click();
+    QTRY_VERIFY(window.findChild<QPushButton*>("saveReceivedBinary")->isEnabled());
     say(window, peer, "The bridge is open and the train is on time.");
     say(peer, window, "Understood. Two carts are on the way to the bridge.");
     capture("network-small");
+    window.resize(1440, 874);
+    capture("network-demo");
     window.resize(1672, 940);
     capture("network");
     theme->click();

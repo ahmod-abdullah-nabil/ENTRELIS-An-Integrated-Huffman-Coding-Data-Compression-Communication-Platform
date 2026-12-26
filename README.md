@@ -1,18 +1,30 @@
 # ENTRELIS
 
-**A Huffman codec you can see working.** Compress a file, follow each byte through the tree, and restore the original from a single `.huf` archive. Two stations can exchange messages and files at the same time over TCP, with optional encryption.
+**Lossless Huffman compression, one bit at a time.** ENTRELIS is a C++20 desktop app and command-line codec. Watch a tree form, inspect the packed bytes, and recover the original file from a single `.huf` archive. Two desktop stations can send and receive files and messages simultaneously over TCP.
 
-[Verify the assignment](docs/testing.md#assignment-checklist) with a worked binary example, four English text files and a two-station transfer.
+[**Watch the 66-second demo**](docs/media/entrelis-demo.mp4) · [Download MP4](docs/media/entrelis-demo.mp4?raw=1) · [Install](#install-or-update-on-windows) · [Build](#build-from-source) · [CLI](#command-line) · [Connect two stations](#connect-two-stations) · [Assignment checklist](docs/testing.md#assignment-checklist)
 
-[Watch the 39-second demo](docs/media/entrelis-demo.mp4) · [Install](#install-or-update-on-windows) · [Huffman Lab](#huffman-lab) · [Benchmarks](docs/benchmarks.md) · [Build](#build-from-source) · [CLI](#command-line) · [Connect two stations](#connect-two-stations) · [Guides](#technical-guides)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/studio-light.png">
+  <img src="docs/images/studio-dark.png" alt="Compression Studio showing the 600-byte sample, its Huffman tree, code tiles, contribution bars and packed archive bytes." width="100%">
+</picture>
 
-<img src="docs/images/studio-dark.png" alt="ENTRELIS Compression Studio showing the six-symbol sample, canonical Huffman tree, frequency and code tables, packed bits, and archive bytes." width="100%">
+| In the demo | Try it yourself |
+| --- | --- |
+| 0:00 · Studio and Codebook | [Trace the first byte](#try-the-sample) and compare each symbol’s share of the payload. |
+| 0:08 · Huffman Lab | [Watch five merges](#huffman-lab), then edit the bits to change the decoded text. |
+| 0:31 · Open and encode | [Compress the sample letter](#compress-your-own-file) from 1,372 bytes to 830 bytes, including its header. |
+| 0:48 · Decompression | [Open the archive directly](#restore-a-file-directly), check the CRC32 and save the decoded bytes. |
+| 1:01 · Network Center | [Exchange files and messages](#connect-two-stations) between two local windows. |
 
-The startup sample begins with `ABRA`. Follow the branches from the root, taking `0` to the left and `1` to the right. The codes are `0`, `100`, `110`, and `0`. Together they fill the first byte of the payload, **`01001100`**.
+**[Light Studio](docs/images/studio-light.png) · [Dark Studio](docs/images/studio-dark.png) · [Compression results](docs/results.md) · [Benchmarks](docs/benchmarks.md) · [Technical guides](#technical-guides)**
 
 ## Install or update on Windows
 
 The Windows package runs without installation. Extract the whole `ENTRELIS-Windows` folder and open `bin\entrelis.exe`. Keep `bin` and `plugins` together. If you have the source checkout, [package a release](#package-a-windows-release) first.
+
+<details>
+<summary>Install for your Windows account and add shortcuts</summary>
 
 To install it for your account with desktop and Start menu shortcuts, close ENTRELIS and run these commands in PowerShell from the folder that contains `ENTRELIS-Windows`. Updates keep the previous installation in a dated backup folder. Your settings are kept.
 
@@ -36,15 +48,15 @@ foreach ($place in 'Desktop', 'Programs') {
 }
 ```
 
+</details>
+
 Update both stations before exchanging files. Version 2 archives require a version 2 reader. ENTRELIS also reads version 1 archives.
 
 ## Try the sample
 
-For an in-app guide, open the **☰** menu beside the theme switch and select **Walkthrough**. Choose any topic, then use **Go to** to open its workspace without changing the current file.
+The startup sample contains 50 lines of `ABRACADABRA`. Follow the first four letters down the tree, taking `0` to the left and `1` to the right. The codes for `ABRA` are `0`, `100`, `110`, and `0`. Together they fill the first payload byte, **`01001100`**. Compare it with the first eight digits in **Encoded Bit Stream**.
 
-**Make room for a panel.** Drag the short bars between panels or along the sidebar. For example, move the dividers on either side of the Huffman tree outward to see more branches. Drag the edges of table headings to adjust columns. ENTRELIS remembers your sizes on this computer. Double-click a divider to restore its group or choose **☰ → Reset panel sizes** to restore the whole layout and column widths.
-
-<img src="docs/images/resized-studio.png" alt="Compression Studio in dark mode with a wider Huffman tree and taller bit stream and hex previews after dragging the panel dividers." width="100%">
+For an in-app guide, open **☰ → Walkthrough** and choose **Go to**. Drag a divider to [make room for the tree](docs/images/resized-studio.png) or a column edge to widen a table. ENTRELIS remembers your layout. Double-click a divider to reset its group or use **☰ → Reset panel sizes**.
 
 ### Read the Codebook
 
@@ -56,31 +68,30 @@ Search by symbol, byte number, hex value such as `0x42`, or complete code. After
 
 Open **Tree construction** and press **Play**. Follow the two smallest counts as the branches meet. Their sum slides into its sorted position in the queue. The final merge gives the code lengths. Advance once more to see the canonical tree that assigns the actual bits.
 
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/tree-construction-dark.png">
+  <img src="docs/media/tree-construction.gif" alt="Five merges combine the six sample symbols into a root of 600, followed by the canonical tree." width="100%">
+</picture>
+
 In **Playground**, press **Play** to trace the sample. The gold highlight marks the bit currently being read. Watch the tree marker turn left for `0` or right for `1` until it reaches a byte. Select a code row to replay its first occurrence. Try typing `ABBA`, then replace its bits `0110` with `101` to decode `BAB`. **Reset bits** restores the original stream.
 
 In either view, **Pause** freezes the animation mid-step. Resume with **Play**, drag the slider to revisit a step or click the speed button to cycle through ½×, 1×, 2× and 4×.
 
 <img src="docs/images/playground-dark.png" alt="The second byte in ABRACADABRA is B. Its highlighted path goes right, right, left to encode 110." width="100%">
 
-### Restore a file directly
-
-1. Drop the [sample archive](examples/output/station-letter.huf) into ENTRELIS, or open **Decompression → Choose archive**.
-2. Check the verification result. Switch between **Text** and **Hex** to inspect the first 4 KiB.
-3. Choose **Save restored file** for the original filename or **Save .bin** for a raw binary copy. Both save the complete verified bytes, even when the preview shows only the first 4 KiB. Compare either file with the [original letter](examples/input/station-letter.txt).
-
-If a file with that name already exists, check the path in the prompt. **Replace** saves over it. **Cancel** keeps the existing file and the current preview. You can save again under a different name.
-
-For a quick binary demo, open **Huffman Lab → Playground**, type `ABBA`, change the bits to `101` and select **Save .bin**. The three decoded bytes are `42 41 42` in hex (`BAB`). The file contains the bytes themselves.
-
-The archive carries the code table, CRC32 and original filename. You can restore it on another computer using just the archive.
-
-<img src="docs/images/decompression-dark.png" alt="Decompression workspace showing the verified station-letter archive, its restored text preview, and the Save restored file button." width="100%">
+Select **Save .bin** after the `ABBA` edit to write the three decoded bytes `42 41 42` in hex (`BAB`). Playground edits leave your open file unchanged.
 
 ### Compress your own file
 
-1. In **Compression Studio**, choose **Open File** and select any text or binary file.
+1. Choose **Open File** (`Ctrl+O`) and browse to [examples/input](examples/input). Press **Ctrl+F**, type `station` and select [station-letter.txt](examples/input/station-letter.txt). You can also choose a binary file.
 2. Choose **Build Tree**. Click a row in either table to trace the code for that byte.
-3. Choose **Encode** and save a new `.huf` file. Open **Bit Inspector** to see the packed bits, padding, and header bytes.
+3. Choose **Encode** and save `station-letter.huf`. Open [Bit Inspector](docs/images/bit-inspector-light.png) to see the source, packed bits, padding and header bytes side by side.
+
+| Open File · light theme | Open Archive · dark theme |
+| --- | --- |
+| [![Open File listing the four English examples](docs/images/open-file-light.png)](docs/images/open-file-light.png) | [![Open Archive filtered to station-letter.huf](docs/images/open-archive-dark.png)](docs/images/open-archive-dark.png) |
+
+Both pickers follow the station theme. The search field filters filenames inside the current folder. Folders stay visible, and navigating into one clears the search. Use **File type** to narrow the list by extension.
 
 **How much did the file shrink?** The bundled English letter has 35 distinct byte values. Its 5,872 encoded bits fit in 734 bytes. The header adds 96 bytes for the code table, checksum and filename.
 
@@ -88,15 +99,28 @@ The archive carries the code table, CRC32 and original filename. You can restore
 | ---: | ---: | ---: | ---: | ---: |
 | 1,372 B | 734 B | 96 B | **830 B** | **542 B (39.5%)** |
 
-A complete book shrinks by 41.1%. See the [measured results](docs/results.md) for four English texts and how close each one gets to the entropy limit.
+In the letter’s Codebook, the space character (`SP`) appears 224 times. Its three-bit code contributes **672 bits** or **11.4%** of the payload.
 
-Use **Overview** to compare the complete archive with the input. Very short or already compressed files can grow. The startup demo shown above uses a different, six-symbol sample.
+<img src="docs/images/codebook-light.png" alt="Codebook sorted by bits contributed. Space leads with 672 bits, followed by e with 507 bits." width="100%">
+
+Use **Overview** to compare the complete archive with the input. Short or already compressed files can grow. [See measurements for all four English examples](docs/results.md), including the full book, which shrinks by 41.1%.
+
+### Restore a file directly
+
+1. Press **Ctrl+Shift+O** or drop the [sample archive](examples/output/station-letter.huf) into ENTRELIS. The archive carries the code lengths, original filename and CRC32, so you can restore it on another computer.
+2. Check for **Decompressed and verified**. Switch between **Text** and **Hex** to inspect the first 4 KiB.
+3. Choose **Save restored file** for the original filename or **Save .bin** for a raw binary copy. Both actions save all verified bytes, even when the preview is shorter. Compare the result with the [original letter](examples/input/station-letter.txt).
+
+<img src="docs/images/decompression-dark.png" alt="The 830-byte archive passes CRC32 verification. The preview shows all 1,372 original bytes with Save .bin and Save restored file available." width="100%">
+
+If the destination already exists, [check the filename and path](docs/images/replace-dark.png). **Cancel** is the default and keeps both your existing file and the preview. **Replace** overwrites the destination.
 
 ### Keyboard shortcuts
 
 | Default | Action |
 | --- | --- |
 | `Ctrl+O` | Open a source file or an ENTRELIS archive |
+| `Ctrl+F` in the picker | Filter filenames in the current folder |
 | `Ctrl+B` | Count frequencies and build the tree |
 | `Ctrl+E` | Encode to a new binary archive |
 | `Ctrl+Shift+O` | Choose another archive and preview it |
