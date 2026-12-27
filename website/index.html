@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ENTRELIS — Huffman coding, made visible</title>
+    <meta
+      name="description"
+      content="Explore lossless compression with ENTRELIS. Build a Huffman tree, trace the bits and exchange files between Windows PCs. Created by Ahmod Abdullah."
+    />
+    <meta name="theme-color" content="#e7faf2" />
+    <link rel="icon" href="assets/leaf.svg" />
+    <link rel="preload" as="image" href="assets/forest.webp" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="codec.js" defer></script>
+    <script src="site.js" defer></script>
+  </head>
+  <body id="top">
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="github" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          d="M12 .7A11.5 11.5 0 0 0 8.4 23c.6.1.8-.25.8-.55V20.3c-3.25.7-3.94-1.38-3.94-1.38-.53-1.35-1.3-1.7-1.3-1.7-1.07-.74.09-.72.09-.72 1.18.08 1.8 1.2 1.8 1.2 1.04 1.8 2.74 1.28 3.41.98.11-.76.42-1.28.75-1.57-2.6-.3-5.33-1.3-5.33-5.78 0-1.28.46-2.32 1.2-3.14-.12-.3-.52-1.49.12-3.1 0 0 .98-.32 3.22 1.19a11.2 11.2 0 0 1 5.85 0c2.24-1.51 3.22-1.19 3.22-1.19.64 1.61.24 2.8.12 3.1.75.82 1.2 1.86 1.2 3.14 0 4.5-2.74 5.48-5.35 5.77.42.36.8 1.07.8 2.16v3.2c0 .3.21.66.81.55A11.5 11.5 0 0 0 12 .7Z"
+        />
+      </symbol>
+      <symbol id="external" viewBox="0 0 24 24">
+        <path
+          d="M5 19 19 5M5 5h14v14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+      </symbol>
+      <symbol id="windows" viewBox="0 0 20 20">
+        <path
+          fill="currentColor"
+          d="M0 0h9v9H0zm11 0h9v9h-9zM0 11h9v9H0zm11 0h9v9h-9z"
+        />
+      </symbol>
+    </svg>
+    <a class="skip" href="#features">Skip to features</a>
+    <main>
+      <section class="opening">
+        <header>
+          <a class="brand" href="#top"
+            ><img
+              src="assets/leaf.svg"
+              width="38"
+              height="36"
+              alt=""
+            />ENTRELIS</a
+          >
+          <nav id="nav" aria-label="Main">
+            <a href="#features">Features</a><a href="#playground">Playground</a
+            ><a href="#about">About</a><a href="#faq">FAQ</a>
+          </nav>
+          <a
+            class="git"
+            href="https://github.com/ahmod-abdullah-nabil"
+            target="_blank"
+            rel="noopener"
+            aria-label="Ahmod Abdullah on GitHub"
+            ><svg><use href="#github" /></svg>GitHub<svg class="arrow">
+              <use href="#external" /></svg
+          ></a>
+          <button
+            id="menu"
+            aria-label="Menu"
+            aria-controls="nav"
+            aria-expanded="false"
+          >
+            <span></span><span></span>
+          </button>
+        </header>
+        <svg class="flock" viewBox="0 0 174 100" aria-hidden="true">
+          <path
+            id="bird"
+            d="M0 0 Q9 -1 16 6 Q23 -2 34 -1 Q22 2 17 10 L15 10 Q9 3 0 0"
+          />
+          <use
+            href="#bird"
+            transform="translate(54 31) rotate(-8) scale(.83)"
+          />
+          <use href="#bird" transform="translate(17 62) rotate(12) scale(.5)" />
+          <use
+            href="#bird"
+            transform="translate(123 8) rotate(-19) scale(.53)"
+          />
+          <use
+            href="#bird"
+            transform="translate(100 45) rotate(8) scale(.38)"
+          />
+        </svg>
+        <div class="intro">
+          <a class="version" href="#download"
+            ><i></i>Version 1.0.0 <span></span> Available now <b>›</b></a
+          >
+          <h1>Huffman coding,<br /><em>made visible.</em></h1>
+          <p>
+            Explore lossless compression in ENTRELIS. Build a tree, trace the
+            bits, and send files between computers.
+          </p>
+          <div class="actions">
+            <a
+              class="btn primary"
+              href="product/ENTRELIS-Windows-x64.zip"
+              download
+              ><svg><use href="#windows" /></svg>Download for Windows</a
+            >
+            <button class="btn secondary" id="watch">
+              <svg viewBox="0 0 24 24">
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  stroke-width="1.65"
+                  fill="none"
+                />
+                <path fill="currentColor" d="M10 7.6 16.5 12 10 16.4Z" /></svg
+              >Watch demo <span class="time">1:06</span>
+            </button>
+          </div>
+        </div>
+        <button
+          class="screen"
+          data-large
+          aria-label="Enlarge Compression Studio screenshot"
+        >
+          <img
+            src="product/studio-dark.png"
+            width="1672"
+            height="940"
+            alt="ENTRELIS Compression Studio with a Huffman tree, code table, packed bytes and network controls"
+            fetchpriority="high"
+          />
+        </button>
+      </section>
+      <section class="wrap tour" id="features">
+        <div class="eyebrow">Inside ENTRELIS</div>
+        <h2>From file to bits <em>and back.</em></h2>
+        <div class="split">
+          <div class="choices">
+            <button aria-pressed="true" data-view="playground">
+              <span
+                ><svg viewBox="0 0 24 24">
+                  <rect x="9" y="2" width="6" height="6" rx="1" />
+                  <path d="M12 8v4H5v4m7-4h7v4" />
+                  <rect x="2" y="16" width="6" height="6" rx="1" />
+                  <rect x="16" y="16" width="6" height="6" rx="1" /></svg></span
+              >Huffman Lab<small
+                >Play a message one bit at a time. Follow each branch until you
+                reach the byte it represents.</small
+              >
+            </button>
+            <button aria-pressed="false" data-view="decompression">
+              <span
+                ><svg viewBox="0 0 24 24">
+                  <path d="M13 2H5v20h14V8l-6-6v6h6M8 15l3 3 5-6" /></svg></span
+              >File recovery<small
+                >Open a standalone .huf archive, verify its checksum and restore
+                the original bytes, even on another PC.</small
+              >
+            </button>
+            <button aria-pressed="false" data-view="network-center">
+              <span
+                ><svg viewBox="0 0 24 24">
+                  <path d="M3 7h18l-5-5m5 15H3l5 5" /></svg></span
+              >Two-way transfers<small
+                >Send a file while another arrives. Both stations can encode,
+                receive and verify archives over TCP.</small
+              >
+            </button>
+          </div>
+          <button
+            class="preview"
+            data-large
+            aria-label="Enlarge feature screenshot"
+          >
+            <img
+              id="view"
+              src="product/playground-dark.png"
+              loading="lazy"
+              alt="Huffman Lab tracing a byte through the tree"
+            />
+          </button>
+        </div>
+      </section>
+      <section id="playground">
+        <div class="wrap">
+          <div class="eyebrow">Interactive playground</div>
+          <h2>Follow <em>every byte.</em></h2>
+          <p>
+            Type a message or pick an example. Press play to see how each byte
+            becomes a code. Follow 0 to the left and 1 to the right.
+          </p>
+          <div class="lab">
+            <div class="editor">
+              <div>
+                <label for="input">Your text</label
+                ><button id="reset">Reset sample</button>
+                <textarea
+                  id="input"
+                  rows="2"
+                  maxlength="160"
+                  spellcheck="false"
+                >
+ABRACADABRA</textarea>
+                <div class="examples" aria-label="Example inputs">
+                  <button>BANANA</button><button>HELLO</button
+                  ><button>বাংলা</button><button>中文</button>
+                </div>
+                <div id="stats" aria-live="polite"></div>
+                <div class="bits" id="bits"></div>
+              </div>
+              <div class="list">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Byte</th>
+                      <th>Count</th>
+                      <th>Huffman code</th>
+                    </tr>
+                  </thead>
+                  <tbody id="codes"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="tracer">
+              <div class="toolbar">
+                <strong>Huffman tree</strong><span id="counter"></span>
+              </div>
+              <div id="tree"></div>
+              <div id="readout"></div>
+              <input
+                id="seek"
+                type="range"
+                min="0"
+                value="0"
+                aria-label="Trace a byte"
+              />
+              <div class="controls">
+                <button id="prev" aria-label="Previous byte">←</button
+                ><button id="play">Play</button
+                ><button id="next" aria-label="Next byte">→</button>
+              </div>
+            </div>
+          </div>
+          <small
+            >Calculated locally from UTF-8 bytes. Bit counts exclude the archive
+            header and padding, which can make small files larger.</small
+          >
+        </div>
+      </section>
+      <section class="wrap about" id="about">
+        <div>
+          <div class="eyebrow">Behind the software</div>
+          <h2>Built by<br /><em>Ahmod Abdullah.</em></h2>
+        </div>
+        <div>
+          <p>
+            ENTRELIS began as a computer science course project to build a
+            Huffman encoder and decoder. The desktop app lets you see what
+            happens between opening a file and getting it back.
+          </p>
+          <p>
+            Ahmod built the codec in C++20 and the interface in Qt 6. The same
+            codec powers the desktop app and the command line.
+          </p>
+          <a
+            class="link"
+            href="https://github.com/ahmod-abdullah-nabil"
+            target="_blank"
+            rel="noopener"
+            ><svg><use href="#github" /></svg>Ahmod on GitHub
+            <svg class="arrow"><use href="#external" /></svg
+          ></a>
+        </div>
+      </section>
+      <section class="wrap questions" id="faq">
+        <h2>Common <em>questions.</em></h2>
+        <details open>
+          <summary>How do I run ENTRELIS?</summary>
+          <p>
+            Download the Windows x64 package and extract the entire folder. Open
+            <code>bin\entrelis.exe</code>. Keep the bin and plugins folders
+            together. The x64 Visual C++ redistributable is included if you need
+            it.
+          </p>
+          <a class="link" href="product/QuickStart.txt"
+            >Read the quick start guide →</a
+          >
+        </details>
+        <details>
+          <summary>What kinds of files can I compress?</summary>
+          <p>
+            Any file, including text and binary data. The included 1,372-byte
+            sample letter becomes an 830-byte archive. Already compressed files
+            and short messages can grow because each archive stores its own
+            decoding information.
+          </p>
+        </details>
+        <details>
+          <summary>Which languages are supported?</summary>
+          <p>
+            Choose English, 简体中文 or বাংলা in Settings → Appearance and
+            startup → Language, then reopen the app. Files retain their original
+            bytes regardless of the interface language.
+          </p>
+        </details>
+        <details>
+          <summary>Do I need an internet connection?</summary>
+          <p>
+            Compression and recovery run locally. To exchange data, connect two
+            stations over TCP. Use plain transfers only on trusted networks. For
+            password-protected sessions, set the same shared password at both
+            ends.
+          </p>
+        </details>
+        <details>
+          <summary>Where can I find the source code?</summary>
+          <p>
+            The GitHub repository requires access. You can download the Windows
+            app here without a GitHub account.
+          </p>
+          <a
+            class="link"
+            href="https://github.com/ahmod-abdullah-nabil/ENTRELIS-An-Integrated-Huffman-Coding-Data-Compression-Communication-Platform"
+            target="_blank"
+            rel="noopener"
+            >Project repository (access required) ↗</a
+          >
+        </details>
+      </section>
+      <section id="download">
+        <h2>Explore <em>every bit.</em></h2>
+        <a class="btn primary" href="product/ENTRELIS-Windows-x64.zip" download
+          ><svg><use href="#windows" /></svg>Download for Windows</a
+        >
+        <small
+          >v1.0.0 &nbsp; · &nbsp; Windows x64 &nbsp; · &nbsp; 49.4 MiB &nbsp; ·
+          &nbsp; <a href="product/SHA256.txt">SHA-256</a></small
+        >
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="#top"
+        ><img src="assets/leaf.svg" width="32" height="32" alt="" />ENTRELIS</a
+      ><small>© 2026 Ahmod Abdullah</small><a href="#top">Back to top ↑</a>
+    </footer>
+    <dialog id="viewer" aria-label="ENTRELIS preview">
+      <button aria-label="Close preview" id="close">×</button>
+      <video
+        hidden
+        controls
+        playsinline
+        preload="none"
+        aria-label="66-second ENTRELIS walkthrough"
+        src="product/entrelis-demo.mp4"
+      ></video>
+      <div id="photo-wrap" hidden><img hidden alt="" /></div>
+      <button id="zoom" hidden>Zoom in</button>
+      <div id="chapters" hidden>
+        <button data-at="0">Studio</button
+        ><button data-at="8">Huffman Lab</button
+        ><button data-at="31">Encode</button
+        ><button data-at="48">Restore</button
+        ><button data-at="61">Transfer</button>
+      </div>
+    </dialog>
+  </body>
+</html>

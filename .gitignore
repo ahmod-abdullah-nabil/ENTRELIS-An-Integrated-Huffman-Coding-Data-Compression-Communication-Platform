@@ -40,3 +40,6 @@ Testing/
 *.swp
 *~
 Thumbs.db
+
+# Local course materials and student report
+/Report/
