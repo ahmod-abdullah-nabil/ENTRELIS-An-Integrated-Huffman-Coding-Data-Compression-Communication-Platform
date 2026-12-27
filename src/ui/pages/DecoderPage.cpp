@@ -1,6 +1,7 @@
 #include "DecoderPage.hpp"
 
 #include "StudioPage.hpp"
+#include "application/services/StationFiles.hpp"
 #include "ui/themes/StudioStyle.hpp"
 #include "ui/widgets/PanelSplitter.hpp"
 #include "ui/widgets/StudioArtwork.hpp"
@@ -220,6 +221,7 @@ void DecoderPage::clear()
 {
     loaded_ = false;
     bytes_.clear();
+    previewText_.clear();
     preview_->clear();
     details_->hide();
     dropArea_->show();
@@ -241,7 +243,9 @@ void DecoderPage::showArchive(const QString& path, const format::CompressionRepo
     metrics_[2]->setText(tr("%1 bytes").arg(report.originalSize));
     metrics_[3]->setText(QStringLiteral("%1").arg(report.crc32, 8, 16, QLatin1Char('0')).toUpper());
     bytes_ = preview;
-    const bool text = !bytes_.contains('\0') && bytes_.isValidUtf8();
+    const auto decoded = application::utf8Preview(bytes_, report.originalSize > quint64(bytes_.size()));
+    const bool text = decoded.has_value();
+    previewText_ = decoded.value_or(QString{});
     textMode_->setEnabled(verified && text);
     hexMode_->setEnabled(verified);
     (text ? textMode_ : hexMode_)->setChecked(true);
@@ -262,7 +266,7 @@ void DecoderPage::refreshPreview()
 {
     const bool hex = hexMode_->isChecked();
     preview_->setLineWrapMode(hex ? QPlainTextEdit::NoWrap : QPlainTextEdit::WidgetWidth);
-    preview_->setPlainText(hex ? hexDump(bytes_) : QString::fromUtf8(bytes_));
+    preview_->setPlainText(hex ? hexDump(bytes_) : previewText_);
 }
 
 void DecoderPage::showSaved(const QString& destination)

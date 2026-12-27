@@ -111,6 +111,12 @@ When a selected path exists, the desktop shows the filename and full path in the
 
 ## Station preferences
 
+**Language** saves an interface choice for the next launch. The labels English, 简体中文 and বাংলা remain in their own scripts in every locale. Restore defaults selects English. Already running stations retain their language and session. Native file dialogs may use the operating system language.
+
+The desktop embeds two source-keyed translation catalogs in `resources/i18n`. English is the fallback. Preserve Qt placeholders, keyboard mnemonics and file patterns when updating translations. The station translates controls and messages without translating file names, typed text or archive contents.
+
+UTF-8 previews stop at the last complete character if the 4 KiB boundary splits a sequence. The hex view retains every preview byte. The Playground steps through individual encoded bytes while highlighting the corresponding grapheme in the text. Pasting non-ASCII text into Codebook filters to matching UTF-8 byte values. This filter does not count whole words or change the codec.
+
 <img src="images/settings-dark.png" alt="ENTRELIS Settings in dark mode, with appearance, startup, and station preferences." width="100%">
 
 - Startup choices take effect on the next launch. The `--settings` flag opens Settings for one launch. Theme changes apply immediately. The Start page and Log window lists mark the saved value with a check. Press Escape to keep it or Enter to apply the highlighted choice.

@@ -169,6 +169,13 @@ SettingsPage::SettingsPage(const QList<QPair<int, QString>>& pages, const QList<
     }
     group->button(preferences::darkTheme())->setChecked(true);
     connect(group, &QButtonGroup::idClicked, this, [this](int id) { emit themeRequested(id != 0); });
+    auto* language = choicesBox("interfaceLanguage");
+    language->addItem(QStringLiteral("English"), "en");
+    language->addItem(QStringLiteral("简体中文"), "zh_CN");
+    language->addItem(QStringLiteral("বাংলা"), "bn_BD");
+    language->setCurrentIndex(qMax(0, language->findData(preferences::language())));
+    field(*appearance, tr("Language"), language);
+    connect(this, &SettingsPage::defaultsRestored, language, [language] { language->setCurrentIndex(0); });
     start_ = choicesBox("startupPage");
     for (const auto& [id, title] : pages) { start_->addItem(title, id); }
     start_->setCurrentIndex(start_->findData(preferences::startPage()));
@@ -192,6 +199,10 @@ SettingsPage::SettingsPage(const QList<QPair<int, QString>>& pages, const QList<
     check(*appearance, "startupSample", tr("Load the sample at startup"), preferences::sampleOnStartup);
     check(*appearance, "startupLog", tr("Show the activity log at startup"), preferences::logOnStartup);
     auto* hint = caption(tr("Startup choices apply the next time you open ENTRELIS."), "small");
+    connect(language, &QComboBox::currentIndexChanged, this, [language, hint] {
+        preferences::language.set(language->currentData().toString());
+        hint->setText(tr("Restart ENTRELIS to apply the new language."));
+    });
     hint->setWordWrap(true);
     appearance->addWidget(hint);
 

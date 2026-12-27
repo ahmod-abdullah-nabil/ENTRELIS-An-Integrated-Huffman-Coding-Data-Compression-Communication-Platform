@@ -15,6 +15,7 @@
 #include <QPushButton>
 #include <QSlider>
 #include <QStackedLayout>
+#include <QTextBoundaryFinder>
 #include <QVariantAnimation>
 #include <QVBoxLayout>
 
@@ -679,7 +680,7 @@ private:
             input_ = application::encodePlayground(source_->toPlainText());
         } catch (const std::length_error& error) {
             input_ = {};
-            status_->setText(QString::fromUtf8(error.what()));
+            status_->setText(tr(error.what()));
             setErrorState(status_, true);
         }
         const auto& report = input_.report;
@@ -754,8 +755,15 @@ private:
             // character highlights the same complete character.
             int first = index;
             while (first > 0 && (bytes[first] & 0xc0) == 0x80) { --first; }
-            const int from = int(QString::fromUtf8(bytes.constData(), first).size());
-            const int to = from + (static_cast<unsigned char>(bytes[first]) >= 0xf0 ? 2 : 1);
+            // Keep vowel signs, combining marks and joined emoji with their base character.
+            const QString decoded = decoded_->toPlainText();
+            QTextBoundaryFinder grapheme(QTextBoundaryFinder::Grapheme, decoded);
+            const auto position = QString::fromUtf8(bytes.constData(), first).size();
+            if (position >= decoded.size()) { return; }
+            grapheme.setPosition(position);
+            if (!grapheme.isAtBoundary()) { grapheme.toPreviousBoundary(); }
+            const int from = int(grapheme.position());
+            const int to = int(grapheme.toNextBoundary());
             if (to <= decoded_->toPlainText().size()) {
                 highlight(decoded_, from, to);
                 if (bytes == source_->toPlainText().toUtf8()) { highlight(source_, from, to); }

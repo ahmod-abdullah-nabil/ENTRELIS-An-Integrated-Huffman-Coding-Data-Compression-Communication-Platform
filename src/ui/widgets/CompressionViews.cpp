@@ -180,6 +180,9 @@ public:
     {
         beginFilterChange();
         query_ = query.trimmed();
+        // One Unicode character may occupy several rows of this byte-based codebook.
+        const auto utf8 = query_.toUtf8();
+        unicodeBytes_ = utf8.size() > query_.size() ? utf8 : QByteArray{};
         endFilterChange(Direction::Rows);
     }
 
@@ -188,6 +191,7 @@ private:
     {
         if (query_.isEmpty()) { return true; }
         const auto byte = sourceModel()->index(row, 1, parent).data().toUInt();
+        if (!unicodeBytes_.isEmpty()) { return unicodeBytes_.contains(static_cast<char>(byte)); }
         if (query_.startsWith("0x", Qt::CaseInsensitive)) {
             return symbolName(byte).startsWith(query_, Qt::CaseInsensitive);
         }
@@ -198,6 +202,7 @@ private:
     }
 
     QString query_;
+    QByteArray unicodeBytes_;
 };
 
 class FrequencyBar final : public QStyledItemDelegate
@@ -723,7 +728,8 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
         layout->addWidget(table, 1);
         if (codeFilter) {
             connect(search, &QLineEdit::textChanged, codeFilter, &CodeFilter::search);
-            search->setToolTip(tr("Enter a symbol, byte number, hex value (0x41), or complete code."));
+            search->setToolTip(tr("Enter a symbol, byte number, hex value (0x41), or complete code.") + "\n" +
+                tr("For multilingual text, matching rows show the individual UTF-8 bytes."));
             auto* summary = new QLabel;
             summary->setProperty("role", "muted");
             toolbar->insertWidget(toolbar->count() - 1, summary);

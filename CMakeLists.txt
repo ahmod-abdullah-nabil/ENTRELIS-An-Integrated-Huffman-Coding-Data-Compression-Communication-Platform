@@ -55,6 +55,8 @@ if(ENTRELIS_BUILD_GUI)
     qt_add_library(entrelis_ui STATIC
         src/ui/MainWindow.cpp
         src/ui/MainWindow.hpp
+        src/ui/StationTranslator.cpp
+        src/ui/StationTranslator.hpp
         src/ui/pages/DecoderPage.cpp
         src/ui/pages/DecoderPage.hpp
         src/ui/pages/LabPage.cpp
@@ -82,6 +84,8 @@ if(ENTRELIS_BUILD_GUI)
         PREFIX "/studio"
         BASE resources
         FILES
+            resources/i18n/zh_CN.json
+            resources/i18n/bn_BD.json
             resources/icons/check.svg
             resources/icons/chevron.svg
             resources/icons/chevron-dark.svg

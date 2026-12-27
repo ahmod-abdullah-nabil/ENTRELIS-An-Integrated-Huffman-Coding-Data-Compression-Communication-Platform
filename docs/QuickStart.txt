@@ -4,6 +4,13 @@ Open bin\entrelis.exe on Windows x64. Keep bin and plugins together.
 If the Microsoft Visual C++ runtime is missing, the x64 redistributable
 is included in bin.
 
+Language
+--------
+In Settings > Appearance and startup > Language, select English,
+简体中文 or বাংলা. Close and reopen ENTRELIS to use the new language.
+Both stations can use different interface languages. UTF-8 text and
+messages can mix languages, and files always retain their original bytes.
+
 Explore the codec
 -----------------
 1. In Huffman Lab, open Tree construction and select Play. The highlighted

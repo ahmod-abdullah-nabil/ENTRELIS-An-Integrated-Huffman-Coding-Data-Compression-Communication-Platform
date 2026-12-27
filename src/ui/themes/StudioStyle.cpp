@@ -4,6 +4,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QFile>
+#include <QFontDatabase>
 #include <QLabel>
 #include <QPainter>
 #include <QPainterPath>
@@ -28,6 +29,10 @@ void configureApplicationStyle(QApplication& application)
     auto font = application.font();
     font.setFamilies({QStringLiteral("Segoe UI"), font.family()});
     application.setFont(font);
+    QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Bengali,
+        {"Nirmala UI", "Noto Sans Bengali", "Vrinda"});
+    QFontDatabase::setApplicationFallbackFontFamilies(QChar::Script_Han,
+        {"Microsoft YaHei UI", "Noto Sans CJK SC", "SimSun"});
 
     // Dialogs use the application palette. Each station applies its own theme.
     QPalette palette = application.style()->standardPalette();

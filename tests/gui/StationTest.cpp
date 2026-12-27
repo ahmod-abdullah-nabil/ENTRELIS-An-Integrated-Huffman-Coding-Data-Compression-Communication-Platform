@@ -1,4 +1,6 @@
 #include "ui/MainWindow.hpp"
+#include "ui/StationTranslator.hpp"
+#include "persistence/settings/Preferences.hpp"
 #include "ui/themes/StudioStyle.hpp"
 #include "application/services/StationFiles.hpp"
 #include "application/services/HuffmanLab.hpp"
@@ -174,6 +176,8 @@ private slots:
         qApp->setAttribute(Qt::AA_DontUseNativeDialogs);
     }
     void renderStudio();
+    void languageSelection();
+    void multilingualRoundTrip();
     void labFollowsTheCodec();
     void labPlaybackAndBitEditing();
     void animatesMergesAndTracesIndividualBits();
@@ -908,6 +912,86 @@ void StationTest::renderDemo()
     QTRY_VERIFY(button("saveDecodedBinary")->isEnabled());
     QCOMPARE(entrelis::application::readPrefix(binary, 4096), entrelis::application::readPrefix(letter, 4096));
     capture("saved");
+}
+
+void StationTest::languageSelection()
+{
+    using namespace entrelis;
+    QVERIFY(ui::StationTranslator("unknown").isEmpty());
+    QCOMPARE(preferences::language(), "en");
+    for (const QString locale : {"zh_CN", "bn_BD"}) {
+        {
+            MainWindow window;
+            auto* languages = window.findChild<QComboBox*>("interfaceLanguage");
+            QVERIFY(languages);
+            languages->setCurrentIndex(languages->findData(locale));
+        }
+        QCOMPARE(preferences::language(), locale);
+        ui::StationTranslator translator(preferences::language());
+        QVERIFY(qApp->installTranslator(&translator));
+        MainWindow window;
+        window.setAttribute(Qt::WA_DontShowOnScreen);
+        window.resize(1440, 874);
+        window.show();
+        const auto button = [&](const char* name) { return window.findChild<QPushButton*>(name); };
+        const bool chinese = locale == "zh_CN";
+        QCOMPARE(button("nav7")->text().trimmed(), chinese ? QStringLiteral("设置") : QStringLiteral("সেটিংস"));
+        QCOMPARE(window.findChild<QComboBox*>("interfaceLanguage")->currentData().toString(), locale);
+        capturePopup(&window, locale + "-studio");
+        button("nav7")->click();
+        capturePopup(&window, locale + "-settings");
+        button("nav3")->click();
+        button("labPlayground")->click();
+        auto* input = window.findChild<QPlainTextEdit*>("labText");
+        const QString text = QStringLiteral("বাংলা 中文 🌍 café");
+        input->setPlainText(text);
+        QCOMPARE(window.findChild<QPlainTextEdit*>("labOutput")->toPlainText(), text);
+        QVERIFY(!input->extraSelections().isEmpty());
+        QCOMPARE(input->extraSelections().first().cursor.selectedText(), QStringLiteral("বাং"));
+        capturePopup(&window, locale + "-lab");
+        button("nav4")->click();
+        capturePopup(&window, locale + "-network");
+    }
+}
+
+void StationTest::multilingualRoundTrip()
+{
+    using namespace entrelis::application;
+    const auto text = QStringLiteral("中文 বাংলা English العربية हिन्दी 日本語 한국어 e\u0301 👩‍💻");
+    const auto message = verifyReceived(archivePreview(*encodeMessage(text)));
+    using View = entrelis::ui::CompressionAnalysis::View;
+    entrelis::ui::CompressionAnalysis codebook(nullptr, View::Codes);
+    codebook.setReport(message.report);
+    auto* filter = codebook.findChild<QLineEdit*>("codeFilter");
+    auto* table = codebook.findChild<QTableView*>("compressionCodeTable");
+    QVERIFY(filter && table);
+    for (const auto& symbol : {QStringLiteral("中"), QStringLiteral("ব"), QStringLiteral("👩")}) {
+        filter->setText(symbol);
+        const auto bytes = symbol.toUtf8();
+        QCOMPARE(table->model()->rowCount(), bytes.size());
+        for (int row = 0; row < table->model()->rowCount(); ++row) {
+            QVERIFY(bytes.contains(static_cast<char>(table->model()->index(row, 1).data().toUInt())));
+        }
+    }
+    QVERIFY(message.message);
+    QCOMPARE(*message.message, text);
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    const auto source = folder.filePath("বাংলা-中文.txt");
+    const auto archive = folder.filePath("সংকুচিত-归档.huf");
+    const auto restored = folder.filePath("还原-বাংলা.txt");
+    const auto bytes = QByteArray(4095, 'a') + text.toUtf8();
+    saveBytes(bytes, source);
+    encodeFile(source, archive);
+    const auto verified = verifyArchive(archive);
+    QCOMPARE(QString::fromStdString(verified.report->originalName), QFileInfo(source).fileName());
+    QCOMPARE(verified.preview.size(), 4096);
+    QCOMPARE(utf8Preview(verified.preview, true).value(), QString(4095, 'a'));
+    QVERIFY(!utf8Preview(verified.preview, false));
+    QVERIFY(!utf8Preview(QByteArray::fromHex("ff0061"), true));
+    QVERIFY(!utf8Preview(QByteArray::fromHex("ff6162"), true));
+    saveRecovered(verified, restored);
+    QCOMPARE(readPrefix(restored, bytes.size() + 1), bytes);
 }
 
 void StationTest::renderStudio()
@@ -1770,7 +1854,7 @@ void StationTest::exchangesMessagesWithOptionalEncryption()
     QVERIFY(!send->isEnabled());
 
     // Both stations send at the same time.
-    const auto question = QStringLiteral("Is the bridge open? \u09b8\u09c7\u09a4\u09c1");
+    const auto question = QStringLiteral("Is the bridge open? সেতু 桥开了吗？🌉");
     const auto answer = QStringLiteral("aaaaaaaa");
     input->setText(question);
     reply->setText(answer);

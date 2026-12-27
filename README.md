@@ -49,6 +49,14 @@ foreach ($place in 'Desktop', 'Programs') {
 
 Update both stations before exchanging files. Version 2 archives require a version 2 reader. ENTRELIS also reads version 1 archives.
 
+## Languages and Unicode
+
+Choose **Settings → Appearance and startup → Language**, select **English**, **简体中文** or **বাংলা**, then reopen ENTRELIS. The choice is saved locally. The CLI stays in English.
+
+The interface language is independent of the file or message language. Try `Hello · 你好 · বাংলা 🌍` in **Huffman Lab → Playground**. The tree counts UTF-8 bytes, so one visible character can occupy several leaves. **Codebook** can find the individual byte values of pasted multilingual text.
+
+Compression preserves the original bytes in any encoding. Use UTF-8 for text previews and messages. Binary and invalid UTF-8 previews use hexadecimal. The preview limit never changes the saved file.
+
 ## Try the sample
 
 The startup sample contains 50 lines of `ABRACADABRA`. Follow the first four letters down the tree, taking `0` to the left and `1` to the right. The codes for `ABRA` are `0`, `100`, `110`, and `0`. Together they fill the first payload byte, **`01001100`**. Compare it with the first eight digits in **Encoded Bit Stream**.

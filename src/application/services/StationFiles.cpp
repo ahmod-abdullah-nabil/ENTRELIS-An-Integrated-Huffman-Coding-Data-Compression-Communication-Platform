@@ -9,6 +9,7 @@
 #include "format/HufSerializer.hpp"
 
 #include <QFile>
+#include <QStringDecoder>
 #include <QTemporaryDir>
 
 #include <stdexcept>
@@ -81,6 +82,16 @@ std::shared_ptr<format::CompressionReport> encodeInMemory(const QByteArray& text
 }
 
 std::filesystem::path filePath(const QString& path) { return std::filesystem::path(path.toStdU16String()); }
+
+std::optional<QString> utf8Preview(const QByteArray& bytes, bool clipped)
+{
+    if (bytes.contains('\0') || (!clipped && !bytes.isValidUtf8())) { return std::nullopt; }
+    // The streaming decoder holds an unfinished final sequence for the next block.
+    QStringDecoder decoder(QStringDecoder::Utf8);
+    QString result = decoder(bytes);
+    if (decoder.hasError()) { return std::nullopt; }
+    return result;
+}
 
 QByteArray sampleText()
 {

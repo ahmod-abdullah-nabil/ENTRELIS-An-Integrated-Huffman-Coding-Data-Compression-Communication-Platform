@@ -6,6 +6,7 @@
 #include "core/tree/HuffmanTreeBuilder.hpp"
 
 #include <stdexcept>
+#include <QCoreApplication>
 
 namespace entrelis::application {
 
@@ -64,7 +65,7 @@ DecodedBits decodePlayground(const format::CompressionReport& report, QStringVie
     // tree as the inspector and retain the editor offsets of complete codes.
     DecodedBits result;
     if (bits.size() > 8192) {
-        result.error = QStringLiteral("Use up to 8,192 characters in the bit editor.");
+        result.error = QCoreApplication::translate("Playground", "Use up to 8,192 characters in the bit editor.");
         return result;
     }
     const auto nodes = canonicalTree(report);
@@ -73,17 +74,17 @@ DecodedBits decodePlayground(const format::CompressionReport& report, QStringVie
     for (int i = 0; i < bits.size(); ++i) {
         if (bits[i].isSpace()) { continue; }
         if (bits[i] != '0' && bits[i] != '1') {
-            result.error = QStringLiteral("Expected 0 or 1 at position %1.").arg(i + 1);
+            result.error = QCoreApplication::translate("Playground", "Expected 0 or 1 at position %1.").arg(i + 1);
             return result;
         }
         if (nodes.empty()) {
-            result.error = QStringLiteral("Enter source text to define a codebook.");
+            result.error = QCoreApplication::translate("Playground", "Enter source text to define a codebook.");
             return result;
         }
         if (begin < 0) { begin = i; }
         const auto edge = bits[i] == '0' ? nodes[id].left : nodes[id].right;
         if (!edge) {
-            result.error = QStringLiteral("No branch for the bit at position %1.").arg(i + 1);
+            result.error = QCoreApplication::translate("Playground", "No branch for the bit at position %1.").arg(i + 1);
             return result;
         }
         id = *edge;
@@ -94,7 +95,9 @@ DecodedBits decodePlayground(const format::CompressionReport& report, QStringVie
             begin = -1;
         }
     }
-    if (id != 0) { result.error = QStringLiteral("Incomplete code at the end. Add another bit."); }
+    if (id != 0) {
+        result.error = QCoreApplication::translate("Playground", "Incomplete code at the end. Add another bit.");
+    }
     return result;
 }
 

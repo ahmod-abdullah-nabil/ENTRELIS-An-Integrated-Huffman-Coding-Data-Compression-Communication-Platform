@@ -138,10 +138,10 @@ QString bits(const QByteArray& data, quint64 bitCount)
     return result;
 }
 
-QString textPreview(const QByteArray& bytes)
+QString textPreview(const QByteArray& bytes, bool clipped = false)
 {
-    if (bytes.contains('\0') || !bytes.isValidUtf8()) { return QString::fromLatin1(bytes.toHex(' ')); }
-    return QString::fromUtf8(bytes);
+    if (auto text = application::utf8Preview(bytes, clipped)) { return *text; }
+    return QString::fromLatin1(bytes.toHex(' '));
 }
 
 class SignalPreview final : public QWidget
@@ -196,7 +196,9 @@ void runJob(QObject* owner, Work work, Resolve resolve)
     });
     watcher->setFuture(QtConcurrent::run([work = std::move(work)]() -> Result {
         try { return Result(std::in_place_index<0>, work()); }
-        catch (const std::exception& error) { return Result(std::in_place_index<1>, QString::fromUtf8(error.what())); }
+        catch (const std::exception& error) {
+            return Result(std::in_place_index<1>, QCoreApplication::translate("StationError", error.what()));
+        }
     }));
 }
 
@@ -1231,7 +1233,7 @@ void Station::openSource()
 void Station::openPath(const QString& path, bool archive)
 {
     if (archive) { verifyPath(path); return; }
-    job(tr("Reading source..."), [path] { return application::readPrefix(path, 4096); }, [this, path](const QByteArray& data) {
+    job(tr("Reading source..."), [path] { return application::readPrefix(path, 4097); }, [this, path](const QByteArray& data) {
         demo_ = false;
         if (!sampleStorage_ || sourcePath_ != path) { sampleStorage_.reset(); }
         sourcePath_ = path;
@@ -1240,7 +1242,7 @@ void Station::openPath(const QString& path, bool archive)
         report_.reset();
         decoder_->clear();
         sent_ = decoded_ = false;
-        sourcePreview_->setPlainText(textPreview(data));
+        sourcePreview_->setPlainText(textPreview(data.left(4096), data.size() > 4096));
         pages_->setCurrentIndex(0);
         status(tr("Loaded %1").arg(QFileInfo(path).fileName()));
         if (settings_->autoBuild()) { analyze(); }
@@ -1275,7 +1277,7 @@ void Station::inspectArchive(const VerifiedArchive& result)
     demo_ = false;
     sampleStorage_.reset();
     sourcePath_.clear();
-    sourcePreview_->setPlainText(textPreview(result.preview));
+    sourcePreview_->setPlainText(textPreview(result.preview, result.originalSize > quint64(result.preview.size())));
     archivePath_ = result.archivePath;
     report_ = result.report;
     opened_ = result;
@@ -1319,7 +1321,7 @@ SaveTarget Station::chooseOutput(const QString& title, const QString& suggested,
         prompt.exec();
         if (prompt.clickedButton() == replace) { return {path, existing}; }
     } catch (const std::exception& error) {
-        QMessageBox::warning(this, tr("Cannot replace file"), QString::fromUtf8(error.what()));
+        QMessageBox::warning(this, tr("Cannot replace file"), tr(error.what()));
     }
     return {};
 }
@@ -1381,7 +1383,8 @@ void Station::decode(bool received, bool binaryCopy)
         : received ? QStringLiteral("received") : QFileInfo(archivePath_).completeBaseName();
     auto suffix = !original.suffix().isEmpty() || received ? original.suffix() : QFileInfo(sourcePath_).suffix();
     if (suffix.isEmpty()) {
-        const bool binary = snapshot && (snapshot->preview.contains('\0') || !snapshot->preview.isValidUtf8());
+        const bool binary = snapshot && !application::utf8Preview(snapshot->preview,
+            snapshot->originalSize > quint64(snapshot->preview.size()));
         suffix = binary ? "bin" : "txt";
     }
     const auto suggested = original.fileName().isEmpty() ? name + "-decoded." + suffix : original.fileName();
@@ -1513,7 +1516,8 @@ void Station::receive(quint64 ticket, const QByteArray& archive)
             receivedMeta_->setText(tr("Verified %1 original bytes  |  CRC32 %2")
                 .arg(received_->originalSize).arg(received_->crc, 8, 16, QLatin1Char('0')));
             receivedBits_->setPlainText(bits(received_->payloadPreview, received_->payloadBits));
-            recovered_->setPlainText(textPreview(received_->preview));
+            recovered_->setPlainText(textPreview(received_->preview,
+                received_->originalSize > quint64(received_->preview.size())));
             transferOutcome_->setText(tr("Incoming archive verified."));
         } else {
             transferOutcome_->setText(tr("Incoming archive rejected: %1").arg(std::get<1>(output)));

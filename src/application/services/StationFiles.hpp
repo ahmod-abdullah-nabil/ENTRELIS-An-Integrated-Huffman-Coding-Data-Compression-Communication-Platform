@@ -45,6 +45,8 @@ format::CompressionSnapshot encodeFile(const QString& source, const QString& des
 format::CompressionSnapshot analyzeFile(const QString& source);
 QByteArray archivePreview(const format::CompressionReport& report);
 QByteArray readPrefix(const QString& path, qint64 limit);
+// A clipped UTF-8 preview can end inside a character. Never alter the archived bytes.
+std::optional<QString> utf8Preview(const QByteArray& bytes, bool clipped);
 QByteArray readArchiveForTransfer(const QString& path, qint64 limit);
 VerifiedArchive verifyArchive(const QString& path);
 VerifiedArchive verifyReceived(const QByteArray& bytes);

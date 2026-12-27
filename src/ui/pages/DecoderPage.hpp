@@ -50,6 +50,7 @@ private:
     QPushButton* choose_{};
     QPushButton* replace_{};
     QByteArray bytes_;
+    QString previewText_;
     bool loaded_{};
 };
 
