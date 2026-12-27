@@ -12,6 +12,7 @@
 #include <QStringDecoder>
 #include <QTemporaryDir>
 
+#include <bitset>
 #include <stdexcept>
 
 namespace entrelis::application {
@@ -178,6 +179,51 @@ void saveRecovered(const VerifiedArchive& archive, const QString& destination, c
         throw std::runtime_error("Choose a destination different from the archive you are decoding.");
     }
     format::copyFile(filePath(archive.recoveredPath), target, replacement);
+}
+
+QByteArray visibleBits(QByteArrayView bytes)
+{
+    static const auto digits = [] {
+        std::array<QByteArray, 256> table;
+        for (std::size_t i = 0; i < table.size(); ++i) {
+            table[i] = QByteArray::fromStdString(std::bitset<8>(i).to_string());
+        }
+        return table;
+    }();
+    QByteArray text;
+    text.reserve(bytes.size() * 9);
+    for (qsizetype i = 0; i < bytes.size(); ++i) {
+        if (i) { text.append(i % 8 == 0 ? '\n' : ' '); }
+        text.append(digits[static_cast<unsigned char>(bytes[i])]);
+    }
+    return text;
+}
+
+void exportDecodedBits(const VerifiedArchive& archive, const QString& destination,
+    const format::Replacement& replacement)
+{
+    const auto target = filePath(destination);
+    if (replacement && std::filesystem::equivalent(filePath(archive.archivePath), target)) {
+        throw std::runtime_error("Choose a destination different from the archive you are decoding.");
+    }
+    const auto source = filePath(archive.recoveredPath);
+    auto input = format::detail::openInput(source);
+    format::detail::StagedOutput output(target, replacement, source);
+    // A text dump can be nine times the input size. Format only one block at a time.
+    static_assert(format::detail::chunkSize % 8 == 0);
+    format::detail::Buffer buffer;
+    quint64 count = 0;
+    while (!input.eof()) {
+        const auto block = format::detail::readChunk(input, buffer);
+        if (block.empty()) { break; }
+        if (count) { output.stream().put('\n'); }
+        const auto text = visibleBits(QByteArrayView(block.data(), qsizetype(block.size())));
+        output.stream().write(text.constData(), text.size());
+        if (!output.stream()) { throw std::ios_base::failure("Cannot write decoded bits"); }
+        count += block.size();
+    }
+    if (count != archive.originalSize) { throw std::runtime_error("Unexpected decoded file size"); }
+    output.publish();
 }
 
 void saveReceivedArchive(const VerifiedArchive& archive, const QString& destination, const format::Replacement& replacement)

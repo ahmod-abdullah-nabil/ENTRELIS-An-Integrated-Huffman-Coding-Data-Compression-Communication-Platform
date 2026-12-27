@@ -24,6 +24,7 @@ public:
 
 signals:
     void saveBinary(const QByteArray& bytes);
+    void saveBits(const QByteArray& bytes);
 
 private:
     QPushButton* explorerTab_;

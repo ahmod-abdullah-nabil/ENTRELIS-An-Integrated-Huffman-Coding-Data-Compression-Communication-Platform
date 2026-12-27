@@ -54,6 +54,9 @@ void saveReceivedArchive(const VerifiedArchive& archive, const QString& destinat
     const format::Replacement& replacement = {});
 void saveRecovered(const VerifiedArchive& archive, const QString& destination,
     const format::Replacement& replacement = {});
+QByteArray visibleBits(QByteArrayView bytes);
+void exportDecodedBits(const VerifiedArchive& archive, const QString& destination,
+    const format::Replacement& replacement = {});
 void saveBytes(const QByteArray& bytes, const QString& destination, const format::Replacement& replacement = {});
 void exportCodes(const format::CompressionReport& report, const QString& destination,
     const format::Replacement& replacement = {});

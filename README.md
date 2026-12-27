@@ -18,7 +18,7 @@
 
 ## Install or update on Windows
 
-The Windows package runs without installation. Extract the whole `ENTRELIS-Windows` folder and open `bin\entrelis.exe`. Keep `bin` and `plugins` together. If you have the source checkout, [package a release](#package-a-windows-release) first.
+The [Windows package](website/product/ENTRELIS-Windows-x64.zip) runs without installation. Extract the whole `ENTRELIS-Windows` folder and open `bin\entrelis.exe`. Keep `bin` and `plugins` together. You can also [build a release](#package-a-windows-release) from source.
 
 <details>
 <summary>Install for your Windows account and add shortcuts</summary>
@@ -85,6 +85,7 @@ In either view, **Pause** freezes the animation mid-step. Resume with **Play**, 
 <img src="docs/images/playground-dark.png" alt="The second byte in ABRACADABRA is B. Its highlighted path goes right, right, left to encode 110." width="100%">
 
 Select **Save .bin** after the `ABBA` edit to write the three decoded bytes `42 41 42` in hex (`BAB`). Playground edits leave your open file unchanged.
+Choose **Save bits** to see those same decoded bytes as `01000010 01000001 01000010` in a text editor.
 
 ### Compress your own file
 
@@ -115,6 +116,7 @@ Use **Overview** to compare the complete archive with the input. Short or alread
 1. Press **Ctrl+Shift+O** or drop the [sample archive](examples/output/station-letter.huf) into ENTRELIS. The archive carries the code lengths, original filename and CRC32, so you can restore it on another computer.
 2. Check for **Decompressed and verified**. Switch between **Text** and **Hex** to inspect the first 4 KiB.
 3. Choose **Save restored file** for the original filename or **Save .bin** for a raw binary copy. Both actions save all verified bytes, even when the preview is shorter. Compare the result with the [original letter](examples/input/station-letter.txt).
+4. For visible zeros and ones, select **Bits** in the preview and **Save bits** to export the complete decoded file as `-bits.txt`. Each byte uses eight digits, most significant bit first, with spaces between bytes and eight bytes per line. The text file takes roughly nine times the original space. For received archives, choose **Inspect** first.
 
 <img src="docs/images/decompression-dark.png" alt="The 830-byte archive passes CRC32 verification. The preview shows all 1,372 original bytes with Save .bin and Save restored file available." width="100%">
 

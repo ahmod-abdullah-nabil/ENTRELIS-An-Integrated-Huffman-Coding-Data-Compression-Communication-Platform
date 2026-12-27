@@ -677,9 +677,14 @@ void StationTest::labPlaybackAndBitEditing()
     selectFile(saveBytes, folder.filePath("edited"));
     QTRY_VERIFY(saveBytes->isEnabled());
     QCOMPARE(entrelis::application::readPrefix(folder.filePath("edited.bin"), 100), QByteArray("BAB"));
+    auto* saveBits = button("savePlaygroundBits");
+    selectFile(saveBits, folder.filePath("visible"));
+    QTRY_VERIFY(saveBits->isEnabled());
+    QCOMPARE(entrelis::application::readPrefix(folder.filePath("visible.txt"), 100), "01000010 01000001 01000010");
     bits->setPlainText("01R");
     QVERIFY(hasError());
     QVERIFY(!saveBytes->isEnabled());
+    QVERIFY(!saveBits->isEnabled());
     button("resetBits")->click();
     QCOMPARE(output->toPlainText(), "ABBA");
     QVERIFY(!hasError());
@@ -1573,6 +1578,20 @@ void StationTest::dropsBinaryArchiveAndRejectsDamagedCopy()
     QVERIFY(window.findChild<QLabel*>("restoredFileLocation")->text().contains("data.bin"));
     auto* binary = window.findChild<QPushButton*>("saveDecodedBinary");
     const auto output = folder.filePath("full.bin");
+    auto* visible = window.findChild<QPushButton*>("saveDecodedBits");
+    auto* bitsMode = window.findChild<QPushButton*>("restoreBits");
+    QVERIFY(visible && bitsMode);
+    bitsMode->click();
+    QVERIFY(window.findChild<QPlainTextEdit*>("restoredFilePreview")->toPlainText().startsWith("00000000 00000001"));
+    const auto textPath = folder.filePath("full-bits.txt");
+    selectFile(visible, textPath);
+    QTRY_VERIFY(visible->isEnabled());
+    QByteArray expected;
+    for (qsizetype i = 0; i < data.size(); ++i) {
+        if (i) { expected += (i % 8 ? ' ' : '\n'); }
+        expected += QByteArray::number(i % 256, 2).rightJustified(8, '0');
+    }
+    QCOMPARE(entrelis::application::readPrefix(textPath, expected.size() + 1), expected);
     writeFile(output, "preserve");
     selectOccupiedFile(binary, output, false);
     QCOMPARE(entrelis::application::readPrefix(output, data.size()), "preserve");

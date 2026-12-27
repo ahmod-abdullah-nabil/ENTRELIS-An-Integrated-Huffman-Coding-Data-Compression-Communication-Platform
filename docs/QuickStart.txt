@@ -33,6 +33,10 @@ Restore an existing archive
    binary copy. Both save all verified bytes, including those beyond the
    preview. Playground also has Save .bin for the edited bit stream's
    decoded output.
+4. To read the decoded bytes as zeros and ones, select Bits and then
+   Save bits. The text file shows A as 01000001, with eight bytes per
+   line. Playground also exports this format. For a received archive,
+   select Inspect to open Decompression first.
 
 Ctrl+D restores the selected archive or prompts for one if none is open.
 Ctrl+Shift+O opens a different archive for preview. Canceling the save

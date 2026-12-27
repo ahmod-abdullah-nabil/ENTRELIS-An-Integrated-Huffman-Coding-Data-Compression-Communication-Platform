@@ -557,10 +557,35 @@ Station::Station(MainWindow& window) : QWidget(&window)
     connect(decoder_, &DecoderPage::chooseArchive, this, [this] { openArchive(); });
     connect(decoder_, &DecoderPage::saveFile, this, [this] { decode(false); });
     connect(decoder_, &DecoderPage::saveBinary, this, [this] { decode(false, true); });
+    connect(decoder_, &DecoderPage::saveBits, this, [this] {
+        const auto name = QFileInfo(archivePath_).completeBaseName();
+        const auto target = chooseOutput(tr("Save decoded bits"), name + "-bits.txt", tr("Bit text (*.txt)"), "txt");
+        if (target.path.isEmpty()) { return; }
+        job(tr("Saving decoded bytes…"), [snapshot = opened_, path = archivePath_, target] {
+            const auto result = snapshot ? *snapshot : application::verifyArchive(path);
+            application::exportDecodedBits(result, target.path, target.replacement);
+            return result;
+        }, [this, target](const VerifiedArchive& result) {
+            if (!opened_) {
+                decoder_->showArchive(archivePath_, *result.report, result.preview, true);
+            }
+            status(tr("Saved decoded bits to %1").arg(QDir::toNativeSeparators(target.path)));
+        });
+    });
     auto* labLayout = new QVBoxLayout(pages_->widget(3));
     labLayout->setContentsMargins(18, 14, 18, 14);
     lab_ = new LabPage;
     labLayout->addWidget(lab_);
+    connect(lab_, &LabPage::saveBits, this, [this](QByteArray bytes) {
+        const auto target = chooseOutput(tr("Save decoded bits"), "playground-bits.txt", tr("Bit text (*.txt)"), "txt");
+        if (target.path.isEmpty()) { return; }
+        job(tr("Saving decoded bytes…"), [bytes, target] {
+            application::saveBytes(application::visibleBits(bytes), target.path, target.replacement);
+            return target.path;
+        }, [this](const QString& path) {
+            status(tr("Saved decoded bits to %1").arg(QDir::toNativeSeparators(path)));
+        });
+    });
     connect(lab_, &LabPage::saveBinary, this, [this](QByteArray bytes) {
         const auto target = chooseOutput(tr("Save decoded bytes"), "playground-decoded.bin", tr("Binary files (*.bin)"), "bin");
         if (target.path.isEmpty()) { return; }

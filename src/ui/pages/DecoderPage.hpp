@@ -28,6 +28,7 @@ signals:
     void chooseArchive();
     void saveFile();
     void saveBinary();
+    void saveBits();
     void inspectTree();
     void inspectCodes();
 
@@ -45,6 +46,8 @@ private:
     QPlainTextEdit* preview_{};
     QPushButton* textMode_{};
     QPushButton* hexMode_{};
+    QPushButton* bitsMode_{};
+    QPushButton* saveBits_{};
     QPushButton* save_{};
     QPushButton* binary_{};
     QPushButton* choose_{};

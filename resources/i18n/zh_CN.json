@@ -1,4 +1,9 @@
 {
+    "Save bits": "保存位串",
+    "Save decoded bits": "保存解码后的位串",
+    "Bit text (*.txt)": "二进制文本 (*.txt)",
+    "Saved decoded bits to %1": "已将解码后的位串保存到 %1",
+    "Write each decoded byte as eight visible digits, e.g. A = 01000001.": "将每个解码字节写成八位二进制文本，例如 A = 01000001。",
     "For multilingual text, matching rows show the individual UTF-8 bytes.": "输入多语言文本时，匹配行会分别显示对应的 UTF-8 字节。",
     ".huf CRC32 mismatch": ".huf 文件 CRC32 校验失败",
     ".huf file size does not match payload bit count": "文件大小与有效位数不符",

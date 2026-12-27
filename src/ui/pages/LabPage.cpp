@@ -625,7 +625,20 @@ public:
             playback_->pause();
             emit lab->saveBinary(output_.bytes);
         });
-        decoded_ = field(tr("Decoded output"), "labOutput", save_);
+        auto* exports = new QWidget;
+        auto* buttons = new QHBoxLayout(exports);
+        buttons->setContentsMargins(0, 0, 0, 0);
+        saveBits_ = new QPushButton(tr("Save bits"));
+        saveBits_->setObjectName("savePlaygroundBits");
+        saveBits_->setProperty("role", "mini");
+        saveBits_->setToolTip(tr("Write each decoded byte as eight visible digits, e.g. A = 01000001."));
+        connect(saveBits_, &QPushButton::clicked, lab, [this, lab] {
+            playback_->pause();
+            emit lab->saveBits(output_.bytes);
+        });
+        buttons->addWidget(saveBits_);
+        buttons->addWidget(save_);
+        decoded_ = field(tr("Decoded output"), "labOutput", exports);
         decoded_->setReadOnly(true);
         status_ = caption({}, "accent");
         status_->setObjectName("labStatus");
@@ -666,6 +679,7 @@ public:
     {
         available_ = available;
         save_->setEnabled(available && input_.report && input_.report->originalSize && output_.error.isEmpty());
+        saveBits_->setEnabled(save_->isEnabled());
     }
 
     void refreshTheme()
@@ -809,6 +823,7 @@ private:
     int activeBit_{-1};
     QString byteCaption_;
     QPushButton* save_;
+    QPushButton* saveBits_;
     bool available_{true};
     QLabel *summary_, *status_, *trace_;
     Playback* playback_;

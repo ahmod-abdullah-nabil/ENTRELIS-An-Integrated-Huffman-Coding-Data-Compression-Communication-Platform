@@ -1,1 +1,3 @@
-/product/
+/product/*
+!/product/ENTRELIS-Windows-x64.zip
+!/product/SHA256.txt

@@ -1,4 +1,9 @@
 {
+    "Save bits": "বিট সংরক্ষণ",
+    "Save decoded bits": "ডিকোড করা বিট সংরক্ষণ",
+    "Bit text (*.txt)": "বাইনারি টেক্সট (*.txt)",
+    "Saved decoded bits to %1": "ডিকোড করা বিট %1-এ সংরক্ষিত হয়েছে",
+    "Write each decoded byte as eight visible digits, e.g. A = 01000001.": "প্রতিটি ডিকোড করা বাইট আটটি দৃশ্যমান অঙ্কে লিখুন। যেমন A = 01000001।",
     "For multilingual text, matching rows show the individual UTF-8 bytes.": "বহুভাষিক লেখার প্রতিটি UTF-8 বাইট আলাদা সারিতে দেখা যায়।",
     ".huf CRC32 mismatch": ".huf CRC32 মেলেনি",
     ".huf file size does not match payload bit count": "আকার ও বিট সংখ্যা মেলে না",

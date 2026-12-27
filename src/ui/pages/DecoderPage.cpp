@@ -156,7 +156,9 @@ DecoderPage::DecoderPage(QWidget* parent) : QWidget(parent)
     textMode_ = new QPushButton(tr("Text"));
     hexMode_ = new QPushButton(tr("Hex"));
     hexMode_->setObjectName("restoreHex");
-    for (auto* mode : {textMode_, hexMode_}) {
+    bitsMode_ = new QPushButton(tr("Bits"));
+    bitsMode_->setObjectName("restoreBits");
+    for (auto* mode : {textMode_, hexMode_, bitsMode_}) {
         mode->setProperty("role", "mini");
         mode->setCheckable(true);
         group->addButton(mode);
@@ -189,6 +191,10 @@ DecoderPage::DecoderPage(QWidget* parent) : QWidget(parent)
     auto* inspect = action(tr("View tree"), "inspectDecompressed", Glyph::Tree);
     connect(inspect, &QPushButton::clicked, this, &DecoderPage::inspectTree);
     footer->addWidget(inspect);
+    saveBits_ = action(tr("Save bits"), "saveDecodedBits", Glyph::Bits);
+    saveBits_->setToolTip(tr("Write each decoded byte as eight visible digits, e.g. A = 01000001."));
+    connect(saveBits_, &QPushButton::clicked, this, &DecoderPage::saveBits);
+    footer->addWidget(saveBits_);
     binary_ = action(tr("Save .bin"), "saveDecodedBinary", Glyph::Bits);
     binary_->setToolTip(tr("Save all decoded bytes as a binary file, including bytes beyond the preview."));
     connect(binary_, &QPushButton::clicked, this, &DecoderPage::saveBinary);
@@ -215,6 +221,7 @@ void DecoderPage::setAvailable(bool idle)
     replace_->setEnabled(idle);
     save_->setEnabled(idle && loaded_);
     binary_->setEnabled(idle && loaded_);
+    saveBits_->setEnabled(idle && loaded_);
 }
 
 void DecoderPage::clear()
@@ -248,6 +255,7 @@ void DecoderPage::showArchive(const QString& path, const format::CompressionRepo
     previewText_ = decoded.value_or(QString{});
     textMode_->setEnabled(verified && text);
     hexMode_->setEnabled(verified);
+    bitsMode_->setEnabled(verified);
     (text ? textMode_ : hexMode_)->setChecked(true);
     previewNote_->setText(verified ? tr("%1 of %2 bytes").arg(bytes_.size()).arg(report.originalSize) : QString{});
     preview_->setPlaceholderText(verified ? tr("The original file is empty.")
@@ -266,7 +274,11 @@ void DecoderPage::refreshPreview()
 {
     const bool hex = hexMode_->isChecked();
     preview_->setLineWrapMode(hex ? QPlainTextEdit::NoWrap : QPlainTextEdit::WidgetWidth);
-    preview_->setPlainText(hex ? hexDump(bytes_) : previewText_);
+    if (bitsMode_->isChecked()) {
+        preview_->setPlainText(QString::fromLatin1(application::visibleBits(bytes_)));
+    } else {
+        preview_->setPlainText(hex ? hexDump(bytes_) : previewText_);
+    }
 }
 
 void DecoderPage::showSaved(const QString& destination)
