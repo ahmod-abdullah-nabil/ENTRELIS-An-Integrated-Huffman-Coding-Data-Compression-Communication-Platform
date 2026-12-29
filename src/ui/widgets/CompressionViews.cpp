@@ -21,6 +21,7 @@
 #include <QSortFilterProxyModel>
 #include <QStyledItemDelegate>
 #include <QTableView>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
@@ -208,28 +209,68 @@ private:
 class FrequencyBar final : public QStyledItemDelegate
 {
 public:
-    using QStyledItemDelegate::QStyledItemDelegate;
+    explicit FrequencyBar(QTableView* table) : QStyledItemDelegate(table), table_(table)
+    {
+        motion_.setDuration(600);
+        motion_.setStartValue(0.0);
+        motion_.setEndValue(1.0);
+        connect(&motion_, &QVariantAnimation::valueChanged, this, [this] {
+            table_->viewport()->update(table_->columnViewportPosition(4), 0,
+                                       table_->columnWidth(4), table_->viewport()->height());
+        });
+        connect(table->model(), &QAbstractItemModel::modelReset, this, &FrequencyBar::reveal);
+        table->installEventFilter(this);
+    }
 
     void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
     {
         QStyledItemDelegate::paint(painter, option, index);
-        auto bar = option.rect.adjusted(8, 7, -8, -7);
+        const int height = std::min(10, option.rect.height() - 4);
+        QRectF bar(option.rect.left() + 12, option.rect.top() + (option.rect.height() - height) / 2,
+                   option.rect.width() - 24, height);
         if (bar.width() <= 0 || bar.height() <= 0) { return; }
-        const auto ratio = index.data(Qt::UserRole).toDouble();
+        const bool dark = darkTheme(*table_);
+        double ratio = index.data(Qt::UserRole).toDouble();
+        if (motion_.state() == QAbstractAnimation::Running) {
+            const int delay = std::min(index.row(), 14) * 10;
+            const double t = std::clamp((motion_.currentTime() - delay) / 460.0, 0.0, 1.0);
+            ratio *= 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+        }
         painter->save();
         painter->setPen(Qt::NoPen);
         painter->setRenderHint(QPainter::Antialiasing);
-        painter->setBrush(option.palette.color(QPalette::AlternateBase));
-        painter->drawRoundedRect(bar, 3, 3);
-        bar.setWidth(std::max(1, qRound(bar.width() * ratio)));
-        QLinearGradient fill(bar.topLeft(), bar.topRight());
-        const bool dark = option.widget && darkTheme(*option.widget);
-        fill.setColorAt(0, QColor(dark ? "#149477" : light::pineTeal));
-        fill.setColorAt(1, QColor(dark ? "#8fc953" : light::emerald));
-        painter->setBrush(fill);
-        painter->drawRoundedRect(bar, 3, 3);
+        painter->setBrush(QColor(dark ? "#304657" : "#dbe8e4"));
+        painter->drawRoundedRect(bar, 5, 5);
+        if (ratio > 0) {
+            bar.setWidth(std::max(1.0, bar.width() * ratio));
+            QLinearGradient fill(bar.topLeft(), bar.topRight());
+            fill.setColorAt(0, QColor(dark ? "#1ba5aa" : light::pineTeal));
+            fill.setColorAt(1, QColor(dark ? "#61e3c5" : light::emerald));
+            painter->setBrush(fill);
+            painter->drawRoundedRect(bar, 5, 5);
+        }
         painter->restore();
     }
+
+private:
+    void reveal()
+    {
+        motion_.stop();
+        if (table_->isVisible() && table_->model()->rowCount()) { motion_.start(); }
+    }
+
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (watched == table_) {
+            if (event->type() == QEvent::Show) { reveal(); }
+            if (event->type() == QEvent::Hide) { motion_.stop(); }
+            return false;
+        }
+        return QStyledItemDelegate::eventFilter(watched, event);
+    }
+
+    QTableView* table_;
+    QVariantAnimation motion_{this};
 };
 
 // Leave untouched columns flexible. A dragged column keeps its width in logical pixels.
@@ -286,12 +327,13 @@ private:
         const auto weight = [this](int column) {
             // Reserve extra space for bit tiles at laptop widths.
             constexpr std::array compactWeights{17, 17, 26, 20, 20};
+            if (!compact_ && !canonical_) { return column == 4 ? 9 : 4; }
             return compact_ && canonical_ ? compactWeights.at(column) : 1;
         };
         int flexible = weight(int(widths_.size())); // The last column absorbs the remaining space.
         const auto fitContent = [this](int i) {
             if (compact_) { return false; }
-            return canonical_ ? i != 3 || longCodes_ : i == 1 || i == 3;
+            return canonical_ && (i != 3 || longCodes_);
         };
         for (int i = first; i < widths_.size(); ++i) {
             if (widths_[i]) { resizeSection(i, widths_[i]); }
@@ -302,6 +344,7 @@ private:
         for (int i = first; i < widths_.size(); ++i) {
             if (widths_[i] || fitContent(i)) { continue; }
             int size = std::max(minimumSectionSize(), qRound(double(available) * weight(i) / flexible));
+            if (!canonical_ && !compact_) { size = std::max(112, size); }
             if (canonical_ && !compact_) { size = std::clamp(available * 2 / 5, 145, 340); }
             resizeSection(i, size);
             available -= size;
@@ -702,7 +745,7 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
             table->setCursor(Qt::PointingHandCursor);
             table->setWordWrap(false);
             table->setHorizontalScrollMode(QAbstractItemView::ScrollPerPixel);
-        } else {
+        } else if (!compact) {
             table->setItemDelegateForColumn(4, new FrequencyBar(table));
         }
         search->setMaximumWidth(190);

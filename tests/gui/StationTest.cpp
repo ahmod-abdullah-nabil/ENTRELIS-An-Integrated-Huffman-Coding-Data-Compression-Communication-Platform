@@ -293,6 +293,31 @@ private slots:
         wheel(120);
         QCOMPARE(bar->value(), 0);
     }
+    void frequencyDistributionLayout()
+    {
+        MainWindow window;
+        window.resize(1500, 920);
+        window.show();
+        dropArchive(window, QFINDTESTDATA("../../examples/output/station-letter.huf"));
+        auto* table = window.findChild<QTableView*>("compressionFrequencyTable");
+        QVERIFY(table);
+        QTRY_VERIFY(table->model()->rowCount() > 5);
+        window.findChild<QPushButton*>("nav1")->click();
+        auto* animation = table->itemDelegateForColumn(4)->findChild<QVariantAnimation*>();
+        QVERIFY(animation);
+        QTRY_COMPARE(animation->state(), QAbstractAnimation::Running);
+        QTRY_COMPARE(animation->state(), QAbstractAnimation::Stopped);
+        QCOMPARE(table->model()->index(0, 4).data(Qt::UserRole).toDouble(), 1.0);
+        for (int width : {1500, 1100}) {
+            window.resize(width, 900);
+            QCoreApplication::processEvents();
+            for (int column = 1; column < 4; ++column) {
+                QVERIFY(qAbs(table->columnWidth(column) - table->columnWidth(0)) <= 1);
+            }
+            QVERIFY(table->columnWidth(4) > table->columnWidth(0));
+            capturePopup(table, QStringLiteral("frequency-%1").arg(width));
+        }
+    }
     void renderStudio();
     void languageSelection();
     void multilingualRoundTrip();
