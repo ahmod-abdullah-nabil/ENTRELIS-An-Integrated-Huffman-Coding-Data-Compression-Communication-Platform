@@ -59,7 +59,9 @@ Compression preserves the original bytes in any encoding. Use UTF-8 for text pre
 
 ## Try the sample
 
-The startup sample contains 50 lines of `ABRACADABRA`. Follow the first four letters down the tree, taking `0` to the left and `1` to the right. The codes for `ABRA` are `0`, `100`, `110`, and `0`. Together they fill the first payload byte, **`01001100`**. Compare it with the first eight digits in **Encoded Bit Stream**.
+ENTRELIS opens in dark mode with an empty Compression Studio by default. Switching to light mode affects this window only. Settings still lets you opt into a different start page or a sample preview.
+
+Choose **Load Sample**, then **Build Tree** if automatic analysis is off. The sample contains 50 lines of `ABRACADABRA`. Follow the first four letters down the tree, taking `0` to the left and `1` to the right. The codes for `ABRA` are `0`, `100`, `110`, and `0`. Together they fill the first payload byte, **`01001100`**. Compare it with the first eight digits in **Encoded Bit Stream**.
 
 For an in-app guide, open **☰ → Walkthrough** and choose **Go to**. Drag a divider to [make room for the tree](docs/images/resized-studio.png) or a column edge to widen a table. ENTRELIS remembers your layout. Double-click a divider to reset its group or use **☰ → Reset panel sizes**.
 
@@ -213,7 +215,9 @@ cmake -E compare_files examples/input/station-letter.txt out/restored.txt
 
 ## Connect two stations
 
-Open two windows on the same computer. In **Network Center**, enter the following values and choose **Start listening** in each window.
+**One window.** Choose **Network Center → Destination → This window**. ENTRELIS uses the current listener or opens a loopback listener on a free port. Test the peer, then send a message or archive to yourself. The normal verification and save controls still apply.
+
+**Two windows.** Open two windows on the same computer. In **Network Center**, enter the following values and choose **Start listening** in each window.
 
 [View Network Center in the light theme](docs/images/network-center.png)
 
@@ -230,7 +234,9 @@ Open two windows on the same computer. In **Network Center**, enter the followin
 
 **Encrypt transfers.** Enter the same **Shared password** on both stations. Messages and archives are then protected with AES-256-GCM, and each station refuses transfers without the right password. Use a long password. Encryption requires Windows.
 
-**Two computers.** On each PC, open the **LAN** menu and choose its own active IPv4 address. Click **Start listening** on each. Both PCs can use port 5000. Enter the other PC’s address and bound port in the peer fields. Run **Test peer** in both directions before sending. This checks ENTRELIS and the encryption mode. An actual transfer checks the password and archive integrity.
+**Two computers.** Choose **Destination → Another PC on the LAN**. On each PC, open the **LAN** menu and choose its own active IPv4 address. Click **Start listening** on each. Both PCs can use port 5000. Enter the other PC’s address and bound port in the peer fields. Run **Test peer** in both directions before sending. This checks ENTRELIS and the encryption mode. An actual transfer checks the password and archive integrity.
+
+**Different networks.** Choose **Destination → Other network or VPN**. On each PC, select the local adapter that reaches the other network, start listening, and enter the other PC’s reachable IP and bound port. Use a shared VPN if the private networks have no route between them. Test both directions. ENTRELIS does not provide a relay or configure routers and firewalls.
 
 Keep **Older peer** off unless sending to an earlier ENTRELIS version without the handshake. Update both PCs for diagnostics. A timeout can indicate an offline peer, missing route, firewall policy or wireless client isolation. See the [protocol and diagnostics](docs/network-protocol.md). Without a password, traffic is unencrypted and the sender is not authenticated, so use a trusted network.
 

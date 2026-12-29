@@ -13,6 +13,9 @@ messages can mix languages, and files always retain their original bytes.
 
 Explore the codec
 -----------------
+The default start screen is an empty, dark Compression Studio. Choose
+Load Sample, then Build Tree if needed. Light mode lasts for this window.
+
 1. In Huffman Lab, open Tree construction and select Play. The highlighted
    pair has the two smallest counts. Watch them join and find their sum
    in the queue. The last step shows the actual codes.
@@ -64,6 +67,9 @@ The examples folder also has a short telegram and a complete book.
 
 Send in both directions on one computer
 ---------------------------------------
+For a single window, choose Network Center > Destination > This window.
+Test peer and send a message or archive. For separate windows:
+
 1. Open the program twice. In Network Center, start a listener in each
    window. Keep 127.0.0.1 and use different ports, such as 5000 and 5001.
 2. Enter the other window's port under Peer port in each window.
@@ -84,6 +90,10 @@ Send between two computers
    encryption mode. Send a message to verify the password and delivery.
 4. If the test times out, check the route, firewall and Wi-Fi isolation.
    ENTRELIS connects directly without using the system proxy.
+
+For another network, choose Destination > Other network or VPN. Use a
+reachable IP on each end. A shared VPN can connect two private networks.
+The LAN menu identifies each local IP by its adapter name.
 
 To encrypt transfers, enter the same long password in both windows.
 Without a password, use trusted networks only.

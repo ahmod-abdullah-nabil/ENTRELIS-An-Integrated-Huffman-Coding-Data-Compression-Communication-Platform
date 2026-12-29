@@ -191,6 +191,51 @@ private slots:
         entrelis::ui::configureApplicationStyle(*qApp);
         qApp->setAttribute(Qt::AA_DontUseNativeDialogs);
     }
+    void startsEmptyAndDeliversToItself()
+    {
+        QSettings().setValue("startup/page", 4);
+        QSettings().setValue("startup/sample", true);
+        QSettings().setValue("appearance/dark", false);
+        MainWindow window;
+        window.show();
+        QVERIFY(window.property("stationDark").toBool());
+        QCOMPARE(window.findChild<QStackedWidget*>()->currentIndex(), 0);
+        QVERIFY(window.findChild<QPlainTextEdit*>("sourcePreview")->toPlainText().isEmpty());
+        QCOMPARE(window.findChild<QTableView*>("studioCodes")->model()->rowCount(), 0);
+        QVERIFY(!window.findChild<QPushButton*>("encodeArchive")->isEnabled());
+        capturePopup(&window, "empty-start");
+        window.findChild<QPushButton*>("nav4")->click();
+        auto* menu = window.findChild<QPushButton*>("localAddress")->menu();
+        menu->popup(window.pos());
+        QTRY_VERIFY(menu->isVisible());
+        for (auto* action : menu->actions()) {
+            if (!action->data().isValid()) { continue; }
+            QVERIFY(action->text().contains(action->data().toString()));
+            QVERIFY(action->text() != action->data().toString());
+        }
+        capturePopup(menu, "adapters");
+        menu->close();
+        window.findChild<QAction*>("targetSelf")->trigger();
+        const int port = window.findChild<QLabel*>("boundPort")->text().toInt();
+        QVERIFY(port > 0);
+        QCOMPARE(window.findChild<QSpinBox*>("peerPort")->value(), port);
+        window.findChild<QPushButton*>("testPeer")->click();
+        QTRY_VERIFY(window.findChild<QLabel*>("transferOutcome")->text().contains("reachable"));
+        auto* input = window.findChild<QLineEdit*>("messageInput");
+        input->setText("Local delivery");
+        window.findChild<QPushButton*>("sendMessage")->click();
+        QTRY_VERIFY(input->text().isEmpty());
+        QCOMPARE(window.findChild<QTextEdit*>("conversation")->toPlainText().count("Local delivery"), 2);
+        QVERIFY(window.findChild<QTextEdit*>("conversation")->toPlainText().contains("This window"));
+        dropArchive(window, QFINDTESTDATA("../../examples/output/station-letter.huf"));
+        auto* send = window.findChild<QPushButton*>("sendArchive");
+        QTRY_VERIFY(send->isEnabled());
+        send->click();
+        QTRY_VERIFY(window.findChild<QPushButton*>("decodeReceived")->isEnabled());
+        QTRY_COMPARE(window.findChild<QLabel*>("verifiedSends")->text(), QStringLiteral("2"));
+        QCOMPARE(window.findChild<QLabel*>("verifiedReceipts")->text(), QStringLiteral("2"));
+        capturePopup(&window, "local-delivery");
+    }
     void renderStudio();
     void languageSelection();
     void multilingualRoundTrip();
@@ -287,7 +332,7 @@ void StationTest::resizesStudioAndRestoresOnlyTheLayout()
     reset->trigger();
     QTRY_COMPARE(columns->sizes(), original);
     QVERIFY(reopened.property("stationDark").toBool());
-    QCOMPARE(reopened.findChild<QTableView*>("studioCodes")->model()->rowCount(), 6);
+    QCOMPARE(reopened.findChild<QTableView*>("studioCodes")->model()->rowCount(), 0);
     QVERIFY(!QSettings().contains("layout/studioData"));
 }
 
@@ -341,6 +386,7 @@ void StationTest::resizesOtherWorkspacesAndLog()
 
 void StationTest::resizesSymbolColumnsWithoutLosingSortOrAutomaticWidths()
 {
+    entrelis::preferences::sampleOnStartup.set(true);
     MainWindow window;
     window.setAttribute(Qt::WA_DontShowOnScreen);
     window.resize(1500, 920);
@@ -372,6 +418,7 @@ void StationTest::resizesSymbolColumnsWithoutLosingSortOrAutomaticWidths()
 void StationTest::selectsAndCancelsSettingsChoices()
 {
     MainWindow window;
+    window.findChild<QPushButton*>("themeLight")->click();
     window.resize(1040, 690);
     window.show();
     window.findChild<QPushButton*>("nav7")->click();
@@ -414,6 +461,7 @@ void StationTest::selectsAndCancelsSettingsChoices()
 void StationTest::stationMenuTracksPageAndShortcutChanges()
 {
     MainWindow window;
+    window.findChild<QPushButton*>("themeLight")->click();
     window.show();
     auto* menu = window.findChild<QPushButton*>("stationMenu")->menu();
     auto* view = menu->findChild<QMenu*>("stationPages");
@@ -444,7 +492,9 @@ void StationTest::stationMenuTracksPageAndShortcutChanges()
 
 void StationTest::opensStationMenuAndFollowsWalkthrough()
 {
+    entrelis::preferences::sampleOnStartup.set(true);
     MainWindow window;
+    window.findChild<QPushButton*>("themeLight")->click();
     window.resize(1040, 690);
     window.show();
     auto* button = window.findChild<QPushButton*>("stationMenu");
@@ -567,6 +617,7 @@ void StationTest::labFollowsTheCodec()
 
 void StationTest::inspectsCanonicalContributions()
 {
+    entrelis::preferences::sampleOnStartup.set(true);
     using namespace entrelis;
     MainWindow window;
     window.setAttribute(Qt::WA_DontShowOnScreen);
@@ -634,6 +685,7 @@ void StationTest::inspectsCanonicalContributions()
 
 void StationTest::labPlaybackAndBitEditing()
 {
+    entrelis::preferences::sampleOnStartup.set(true);
     MainWindow window;
     window.setAttribute(Qt::WA_DontShowOnScreen);
     window.resize(1040, 690);
@@ -726,6 +778,7 @@ void StationTest::labPlaybackAndBitEditing()
 
 void StationTest::animatesMergesAndTracesIndividualBits()
 {
+    entrelis::preferences::sampleOnStartup.set(true);
     MainWindow window;
     window.setAttribute(Qt::WA_DontShowOnScreen);
     window.resize(1380, 820);
@@ -802,6 +855,7 @@ void StationTest::animatesMergesAndTracesIndividualBits()
 
 void StationTest::renderDemo()
 {
+    entrelis::preferences::sampleOnStartup.set(true);
     const auto folder = qEnvironmentVariable("ENTRELIS_DEMO");
     if (folder.isEmpty()) { return; }
     QTemporaryDir workspace(QDir::tempPath() + "/ENTRELIS-XXXXXX");
@@ -1020,9 +1074,11 @@ void StationTest::multilingualRoundTrip()
 
 void StationTest::renderStudio()
 {
+    entrelis::preferences::sampleOnStartup.set(true);
     const auto folder = qEnvironmentVariable("ENTRELIS_SCREENSHOTS");
     if (folder.isEmpty()) { return; }
     MainWindow window;
+    window.findChild<QPushButton*>("themeLight")->click();
     window.setAttribute(Qt::WA_DontShowOnScreen);
     window.resize(1672, 940);
     window.show();
@@ -1107,7 +1163,9 @@ void StationTest::renderStudio()
 
 void StationTest::lightPaletteReturnsAfterSwitchingThemes()
 {
+    entrelis::preferences::sampleOnStartup.set(true);
     MainWindow window;
+    window.findChild<QPushButton*>("themeLight")->click();
     window.setAttribute(Qt::WA_DontShowOnScreen);
     window.show();
     auto* tree = window.findChild<QGraphicsView*>("studioTree");
@@ -1147,6 +1205,7 @@ void StationTest::lightPaletteReturnsAfterSwitchingThemes()
 
 void StationTest::studioRowsAlignAcrossThemesAndSizes()
 {
+    entrelis::preferences::sampleOnStartup.set(true);
     MainWindow window;
     window.setAttribute(Qt::WA_DontShowOnScreen);
     window.show();
@@ -1373,6 +1432,7 @@ void StationTest::buildsBeforeWritingAndRoundTripsAcrossTwoStations()
 
 void StationTest::reopensEnglishArchiveAndInspectsTheStoredCodebook()
 {
+    entrelis::preferences::sampleOnStartup.set(true);
     QTemporaryDir folder;
     const auto path = folder.filePath("book.huf");
     const auto recovered = folder.filePath("read.txt");
@@ -1565,6 +1625,7 @@ void StationTest::cancelsDirectSaveAndRetriesWithoutOverwrite()
 
 void StationTest::replacesArchivesAndTablesOnlyAfterConfirmation()
 {
+    entrelis::preferences::sampleOnStartup.set(true);
     using namespace entrelis::application;
     QTemporaryDir folder;
     const auto archive = folder.filePath("sample.huf");
@@ -1675,6 +1736,7 @@ void StationTest::sampleUsesTheRealCodec()
 
 void StationTest::remembersPreferencesWithoutChangingTheOpenSession()
 {
+    entrelis::preferences::sampleOnStartup.set(true);
     {
         MainWindow window;
         window.show();
@@ -1917,6 +1979,7 @@ void StationTest::usesFoldersAndBuildsWithoutWriting()
 
 void StationTest::savesShortcutsAndRestoresOnlyPreferences()
 {
+    entrelis::preferences::sampleOnStartup.set(true);
     const auto custom = QKeySequence("Ctrl+Shift+B");
     {
         MainWindow window;
@@ -2020,7 +2083,7 @@ void StationTest::exchangesMessagesWithOptionalEncryption()
         QCOMPARE(window->findChild<QLabel*>("verifiedReceipts")->text(), QStringLiteral("1"));
         // Messages leave received archives and the open session alone.
         QVERIFY(!window->findChild<QPushButton*>("decodeReceived")->isEnabled());
-        QCOMPARE(window->findChild<QTableView*>("studioCodes")->model()->rowCount(), 6);
+        QCOMPARE(window->findChild<QTableView*>("studioCodes")->model()->rowCount(), 0);
     }
 
     auto* secret = north.findChild<QLineEdit*>("sharedPassword");

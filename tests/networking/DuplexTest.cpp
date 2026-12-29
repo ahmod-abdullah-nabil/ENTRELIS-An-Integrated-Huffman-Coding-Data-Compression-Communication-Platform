@@ -2,6 +2,7 @@
 #include "networking/security/SessionCipher.hpp"
 #include "networking/transfer/ArchiveLink.hpp"
 
+#include <algorithm>
 #include <QFile>
 #include <QHostAddress>
 #include <QNetworkProxy>
@@ -37,7 +38,10 @@ private slots:
         if (lan.isEmpty()) {
             QVERIFY(receiver.listen(QHostAddress::LocalHost, 0));
         } else {
-            QVERIFY(ArchiveLink::lanAddresses().contains(lan));
+            const auto addresses = ArchiveLink::localAddresses();
+            QVERIFY(std::any_of(addresses.begin(), addresses.end(), [&](const auto& item) {
+                return item.ip == lan && !item.adapter.isEmpty();
+            }));
             QVERIFY(receiver.listen(QHostAddress::AnyIPv4, 5000));
             QCOMPARE(receiver.port(), 5000);
         }
@@ -63,6 +67,26 @@ private slots:
         sender.testPeer(host, port);
         QTRY_COMPARE_WITH_TIMEOUT(tested.size(), 3, 9000);
         QVERIFY(!tested.last().first().toBool());
+    }
+
+    void selfDelivery()
+    {
+        ArchiveLink stationLink;
+        QVERIFY(stationLink.listen(QHostAddress::AnyIPv4, 0));
+        QSignalSpy sent(&stationLink, &ArchiveLink::sent);
+        QSignalSpy arrived(&stationLink, &ArchiveLink::archiveArrived);
+        const auto archive = station::archivePreview(*station::sampleReport());
+        for (bool encrypted : {false, true}) {
+            if (encrypted && !SessionCipher::available()) { continue; }
+            if (encrypted) { stationLink.setPassword("local test passphrase"); }
+            stationLink.send("127.0.0.1", stationLink.port(), archive);
+            QTRY_COMPARE(arrived.size(), 1);
+            const auto event = arrived.takeFirst();
+            QCOMPARE(station::verifyReceived(event.at(1).toByteArray()).preview, station::sampleText());
+            stationLink.acknowledge(event.first().toULongLong(), true);
+            QTRY_COMPARE(sent.size(), 1);
+            QVERIFY(sent.takeFirst().first().toBool());
+        }
     }
 
     void incompatiblePeerGetsNoArchive()

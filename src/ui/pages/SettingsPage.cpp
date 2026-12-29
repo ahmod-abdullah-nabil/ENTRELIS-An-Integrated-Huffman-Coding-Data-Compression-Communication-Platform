@@ -167,7 +167,7 @@ SettingsPage::SettingsPage(const QList<QPair<int, QString>>& pages, const QList<
         group->addButton(button, i);
         choices->addWidget(button);
     }
-    group->button(preferences::darkTheme())->setChecked(true);
+    group->button(1)->setChecked(true);
     connect(group, &QButtonGroup::idClicked, this, [this](int id) { emit themeRequested(id != 0); });
     auto* language = choicesBox("interfaceLanguage");
     language->addItem(QStringLiteral("English"), "en");
@@ -184,7 +184,7 @@ SettingsPage::SettingsPage(const QList<QPair<int, QString>>& pages, const QList<
     connect(start_, &QComboBox::currentIndexChanged, this, [this] { preferences::startPage.set(startPage()); });
     connect(this, &SettingsPage::defaultsRestored, this, [this] {
         start_->setCurrentIndex(start_->findData(preferences::startPage.fallback));
-        emit themeRequested(preferences::darkTheme.fallback);
+        emit themeRequested(true);
     });
 
     const auto check = [this](QVBoxLayout& box, const char* id, const QString& title, preferences::Option<bool> option) {

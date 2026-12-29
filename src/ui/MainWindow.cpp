@@ -305,7 +305,7 @@ private:
     std::array<QProgressBar*, 3> sizes_{};
     std::array<QLabel*, 3> amounts_{};
     PanelSplitter* body_{};
-    bool dark_{preferences::darkTheme()};
+    bool dark_{true};
     StudioPage* studio_{};
     DecoderPage* decoder_{};
     SettingsPage* settings_{};
@@ -333,6 +333,7 @@ private:
     QPushButton* listen_{};
     QPushButton* testPeer_{};
     QPushButton* localAddress_{};
+    QPushButton* destination_{};
     QCheckBox* legacyPeer_{};
     QPushButton* decodeReceived_{};
     QPushButton* binaryReceived_{};
@@ -402,7 +403,6 @@ Station::Station(MainWindow& window) : QWidget(&window)
     theme_ = button(*masthead, {}, "toggleTheme");
     connect(theme_, &QPushButton::clicked, this, [this] {
         dark_ = !dark_;
-        preferences::darkTheme.set(dark_);
         applyTheme();
     });
     auto* menuButton = button(*masthead, {}, "stationMenu");
@@ -1001,13 +1001,22 @@ void Station::buildTransfer(QWidget* page)
     auto* addresses = new QMenu(localAddress_);
     localAddress_->setMenu(addresses);
     const auto refreshAddresses = [this, addresses] {
-        const auto ips = ArchiveLink::lanAddresses();
-        localAddress_->setText(ips.isEmpty() ? tr("No LAN IPv4") : tr("LAN: %1").arg(ips.front()));
+        const auto ips = ArchiveLink::localAddresses();
+        localAddress_->setText(ips.isEmpty() ? tr("Local addresses") : tr("LAN: %1").arg(ips.front().ip));
+        if (!ips.isEmpty()) { localAddress_->setToolTip(ips.front().adapter + "  " + ips.front().ip); }
         addresses->clear();
         const auto add = [this, addresses](const QString& title, const QString& ip) {
-            addresses->addAction(title, this, [this, ip] { bind_->setText(ip); });
+            auto* action = addresses->addAction(title, this, [this, ip] { bind_->setText(ip); });
+            action->setData(ip);
+            action->setCheckable(true);
+            action->setChecked(bind_->text().trimmed() == ip);
+            action->setEnabled(!link_->port());
         };
-        for (const auto& ip : ips) { add(ip, ip); }
+        if (link_->port()) { addresses->addAction(tr("Stop listening to change the address"))->setEnabled(false); }
+        for (const auto& item : ips) {
+            add(QString(item.adapter).replace("&", "&&") + QStringLiteral("   ·   ") + item.ip, item.ip);
+        }
+        addresses->addSeparator();
         add(tr("All IPv4 adapters (0.0.0.0)"), "0.0.0.0");
         add(tr("This computer only (127.0.0.1)"), "127.0.0.1");
     };
@@ -1017,16 +1026,68 @@ void Station::buildTransfer(QWidget* page)
         if (index == 4) { refreshAddresses(); }
     });
     tools->addWidget(localAddress_);
+    destination_ = new QPushButton(tr("Destination"));
+    destination_->setObjectName("destination");
+    auto* destinations = new QMenu(destination_);
+    destination_->setMenu(destinations);
+    tools->addWidget(destination_);
     auto* hint = label({}, "small");
-    const auto explain = [this, hint] {
-        const auto ip = QHostAddress(bind_->text().trimmed());
-        hint->setText(ip.isLoopback() ? tr("Local only. Select LAN to receive from another PC.")
-            : tr("Peer address = other PC. Start listening on both PCs."));
-    };
-    explain();
-    connect(bind_, &QLineEdit::textChanged, this, explain);
+    hint->setObjectName("networkHint");
     hint->setWordWrap(true);
     tools->addWidget(hint, 1);
+    const auto explain = [this, hint] {
+        const auto ip = QHostAddress(bind_->text().trimmed());
+        const auto host = peer_->text().trimmed();
+        const bool loopback = QHostAddress(host).isLoopback() || host.compare("localhost", Qt::CaseInsensitive) == 0;
+        if (link_->port() && link_->port() == peerPort_->value() &&
+            (host == bind_->text().trimmed() || (loopback && (ip.isLoopback() || ip == QHostAddress::AnyIPv4)))) {
+            hint->setText(tr("This window will send and receive the same transfer."));
+        } else if (loopback) {
+            hint->setText(tr("Same PC: enter the other window’s bound port or choose This window."));
+        } else if (ip.isLoopback()) {
+            hint->setText(tr("To receive from another PC, listen on your LAN or VPN address."));
+        } else {
+            hint->setText(tr("Use the other PC’s reachable IP and bound port. Test both directions."));
+        }
+    };
+    destinations->addAction(tr("This window"), this, [this] {
+        if (!link_->port()) {
+            bind_->setText("127.0.0.1");
+            listenPort_->setValue(0);
+            listen_->click();
+        }
+        if (!link_->port()) { return; }
+        const QHostAddress ip(bind_->text().trimmed());
+        peer_->setText(ip == QHostAddress::AnyIPv4 ? QStringLiteral("127.0.0.1") :
+            ip == QHostAddress::AnyIPv6 ? QStringLiteral("::1") : ip.toString());
+        peerPort_->setValue(link_->port());
+    })->setObjectName("targetSelf");
+    destinations->addAction(tr("Another window on this PC"), this, [this] {
+        if (!link_->port()) { bind_->setText("127.0.0.1"); }
+        peer_->setText("127.0.0.1");
+        peerPort_->setFocus();
+        peerPort_->selectAll();
+    });
+    destinations->addSeparator();
+    const auto remote = [this, hint](const QString& guidance) {
+        peer_->clear();
+        peer_->setFocus();
+        hint->setText(guidance);
+    };
+    destinations->addAction(tr("Another PC on the LAN"), this, [this, remote] {
+        if (!link_->port()) {
+            const auto ips = ArchiveLink::localAddresses();
+            if (!ips.isEmpty()) { bind_->setText(ips.front().ip); }
+        }
+        remote(tr("Check your LAN adapter and enter the other PC’s LAN IP."));
+    });
+    destinations->addAction(tr("Other network or VPN"), this, [this, remote] {
+        remote(tr("Use a routed or VPN IP. Both networks must allow TCP on the chosen port."));
+    });
+    explain();
+    connect(bind_, &QLineEdit::textChanged, this, explain);
+    connect(peer_, &QLineEdit::textChanged, this, explain);
+    connect(peerPort_, &QSpinBox::valueChanged, this, explain);
     legacyPeer_ = new QCheckBox(tr("Older peer"));
     legacyPeer_->setObjectName("legacyPeer");
     legacyPeer_->setToolTip(tr("Only for older ENTRELIS receivers. Skips the preflight handshake when sending."));
@@ -1162,6 +1223,7 @@ void Station::buildTransfer(QWidget* page)
         }
         update();
     });
+    connect(listen_, &QPushButton::clicked, this, explain);
     connect(link_, &ArchiveLink::message, this, [this](const QString& message) {
         transferOutcome_->setText(message);
         log(message, true);
@@ -1296,11 +1358,11 @@ void Station::update()
     listen_->setText(listening ? tr("Stop listening") : tr("Start listening"));
     port_->setText(listening ? QString::number(link_->port()) : dash);
     testPeer_->setEnabled(idle);
+    destination_->setEnabled(idle && !receiving_);
     peer_->setEnabled(idle);
     peerPort_->setEnabled(idle);
     legacyPeer_->setEnabled(idle);
     password_->setEnabled(idle && !receiving_ && SessionCipher::available());
-    localAddress_->setEnabled(!listening);
     listen_->setEnabled(!receiving_);
     bind_->setEnabled(!listening);
     listenPort_->setEnabled(!listening);
@@ -1730,7 +1792,7 @@ void Station::receive(quint64 ticket, const QByteArray& archive)
         if (output.index() == 0 && std::get<0>(output).message) {
             const auto& result = std::get<0>(output);
             studio_->verifiedReceipt();
-            addMessage(tr("Other station"), *result.message, *result.report);
+            addMessage(link_->isSelfDelivery() ? tr("This window") : tr("Other station"), *result.message, *result.report);
             transferOutcome_->setText(tr("Incoming message verified."));
         } else if (output.index() == 0) {
             received_ = std::get<0>(output);

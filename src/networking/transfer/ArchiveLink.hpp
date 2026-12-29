@@ -26,9 +26,14 @@ public:
     void stop();
     // With a password, transfers in both directions must be encrypted. New transfers use the latest value.
     void setPassword(const QString& password);
-    static QStringList lanAddresses();
+    struct LocalAddress {
+        QString ip;
+        QString adapter;
+    };
+    static QList<LocalAddress> localAddresses();
     void testPeer(const QString& host, quint16 port);
     void send(const QString& host, quint16 port, QByteArray archive, bool legacy = false);
+    bool isSelfDelivery() const;
     bool awaitingVerification(quint64 ticket) const;
     void acknowledge(quint64 ticket, bool verified);
 

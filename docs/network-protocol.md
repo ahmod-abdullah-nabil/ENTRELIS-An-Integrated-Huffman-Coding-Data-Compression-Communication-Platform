@@ -6,7 +6,9 @@ The transport treats archives as opaque bytes. All frame sizes are 32-bit unsign
 
 ## Direct connection and capability check
 
-Both the listener and outgoing sockets explicitly bypass proxies. In Network Center, select the local IPv4 address from the LAN menu. The first suggestion favors active Wi-Fi and Ethernet interfaces. The peer address is the other machine's IP literal or localhost. A wildcard bind such as 0.0.0.0 listens on every IPv4 adapter and cannot serve as a destination.
+Both the listener and outgoing sockets explicitly bypass proxies. In Network Center, select the local IPv4 address from the LAN menu. The first suggestion favors active Wi-Fi and Ethernet interfaces. Each address is labeled with its operating system adapter name. The peer field accepts an IP literal or localhost. A peer may run in the same window, a second local window, on the LAN or on another network with a working TCP route. Remote private addresses generally need a routed link or a common VPN. A wildcard bind such as 0.0.0.0 listens on every IPv4 adapter and cannot serve as a destination.
+
+For a self-transfer, the incoming and outgoing socket endpoints must match in reverse, including both ports. This allows a genuine local connection to reuse its own outgoing salt while rejecting a reflected salt on a separate connection. The verification path remains the same.
 
 Before an archive or message, an updated sender writes the eight ASCII bytes `ETQ1SEND`. The receiver replies `ETR1ETS1` for plain mode or `ETR1ETS2` for password mode. Only a matching mode permits the following frame on this same connection. An occupied receiver may return `BUSY`. Test peer sends `ETQ1TEST` instead and ends after the reply without a payload or delivery count. This checks reachability and mode only. The exchange is unauthenticated. A successful encrypted transfer still requires the password and a valid sealed acknowledgement.
 

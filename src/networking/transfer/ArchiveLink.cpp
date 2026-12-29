@@ -49,9 +49,9 @@ QFuture<std::optional<SealedFrame>> runCipher(const QString& password, const QBy
 }
 }
 
-QStringList ArchiveLink::lanAddresses()
+QList<ArchiveLink::LocalAddress> ArchiveLink::localAddresses()
 {
-    QStringList preferred, other;
+    QList<LocalAddress> preferred, other;
     for (const auto& adapter : QNetworkInterface::allInterfaces()) {
         if (!adapter.flags().testFlag(QNetworkInterface::IsRunning) ||
             adapter.flags().testFlag(QNetworkInterface::IsLoopBack)) { continue; }
@@ -62,12 +62,11 @@ QStringList ArchiveLink::lanAddresses()
         for (const auto& entry : adapter.addressEntries()) {
             const auto ip = entry.ip();
             if (ip.protocol() == QAbstractSocket::IPv4Protocol && !ip.isLinkLocal() && !ip.isLoopback()) {
-                (physical ? preferred : other).append(ip.toString());
+                (physical ? preferred : other).append(LocalAddress{ip.toString(), name});
             }
         }
     }
     preferred.append(other);
-    preferred.removeDuplicates();
     return preferred;
 }
 
@@ -188,8 +187,7 @@ bool ArchiveLink::readHeader()
     if (encrypted) {
         if (!fill(headerSize + saltSize)) { return false; }
         const auto peerSalt = frame_.sliced(headerSize);
-        // Our own salt coming back means someone is reflecting this station's transfer to itself.
-        if (peerSalt == outgoingSalt_) {
+        if (peerSalt == outgoingSalt_ && !isSelfDelivery()) {
             refuse(tr("Rejected a reflected transfer."));
             return false;
         }
@@ -241,6 +239,14 @@ void ArchiveLink::decryptFrame()
         incomingCipher_ = opened->cipher;
         emit archiveArrived(ticket, opened->bytes);
     });
+}
+
+bool ArchiveLink::isSelfDelivery() const
+{
+    // Only the two ends of the same local TCP connection may share our outgoing salt.
+    return incoming_ && outgoing_ && outgoing_->state() == QAbstractSocket::ConnectedState &&
+        incoming_->peerAddress() == outgoing_->localAddress() && incoming_->peerPort() == outgoing_->localPort() &&
+        incoming_->localAddress() == outgoing_->peerAddress() && incoming_->localPort() == outgoing_->peerPort();
 }
 
 bool ArchiveLink::awaitingVerification(quint64 ticket) const
@@ -311,12 +317,6 @@ void ArchiveLink::startOutgoing(const QString& host, quint16 port, QByteArray ar
         ip == QHostAddress::AnyIPv4 || ip == QHostAddress::AnyIPv6 || !port ||
         (ip.protocol() == QAbstractSocket::IPv4Protocol && !localhost && name != ip.toString())) {
         finishSend(false, tr("Enter the peer's IP address and listening port. 0.0.0.0 is for listening only."));
-        return;
-    }
-    if (server_->isListening() && port == server_->serverPort() &&
-        (server_->serverAddress() == ip || (server_->serverAddress() == QHostAddress::AnyIPv4 &&
-         (ip.isLoopback() || QNetworkInterface::allAddresses().contains(ip))))) {
-        finishSend(false, tr("This is your own listener. Enter the other station's IP and port."));
         return;
     }
     if (!test && (archive.size() < minArchiveBytes || archive.size() > maxArchiveBytes)) {

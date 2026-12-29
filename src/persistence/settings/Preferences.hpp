@@ -22,11 +22,11 @@ struct Option {
     }
 };
 
-inline const Option<bool> darkTheme{"appearance/dark", false};
+
 inline const Option<QString> language{"appearance/language", QStringLiteral("en")};
-inline const Option<bool> sampleOnStartup{"startup/sample", true};
+inline const Option<bool> sampleOnStartup{"startup/showSample", false};
 inline const Option<bool> logOnStartup{"startup/log", false};
-inline const Option<int> startPage{"startup/page", 0};
+inline const Option<int> startPage{"startup/initialPage", 0};
 inline const Option<bool> verboseLog{"log/verbose", false};
 inline const Option<int> logLimit{"log/visible", 120};
 inline const Option<bool> autoBuild{"files/autoBuild", false};
