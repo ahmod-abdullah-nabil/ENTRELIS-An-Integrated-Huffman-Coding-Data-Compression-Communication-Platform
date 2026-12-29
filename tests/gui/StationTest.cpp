@@ -205,7 +205,10 @@ private slots:
         QVERIFY(!window.findChild<QPushButton*>("encodeArchive")->isEnabled());
         capturePopup(&window, "empty-start");
         window.findChild<QPushButton*>("nav4")->click();
-        auto* menu = window.findChild<QPushButton*>("localAddress")->menu();
+        auto* selector = window.findChild<QPushButton*>("localAddress");
+        auto* listen = window.findChild<QLineEdit*>("listenAddress");
+        auto* menu = selector->menu();
+        QVERIFY(selector->text().contains("127.0.0.1"));
         menu->popup(window.pos());
         QTRY_VERIFY(menu->isVisible());
         for (auto* action : menu->actions()) {
@@ -215,7 +218,26 @@ private slots:
         }
         capturePopup(menu, "adapters");
         menu->close();
+        for (auto* action : menu->actions()) {
+            if (!action->isCheckable()) { continue; }
+            const auto ip = action->data().toString();
+            action->trigger();
+            QCOMPARE(listen->text(), ip);
+            QVERIFY(selector->text().contains(ip));
+            QVERIFY(selector->toolTip().contains(action->toolTip()));
+            action->trigger();
+            QVERIFY(action->isChecked());
+        }
+        listen->setText("192.0.2.42");
+        QVERIFY(selector->text().contains("192.0.2.42"));
+        for (auto* action : menu->actions()) { QVERIFY(!action->isChecked()); }
+        listen->clear();
+        QCOMPARE(selector->text(), QStringLiteral("Local addresses"));
+        listen->setText("0.0.0.0");
+        QVERIFY(selector->text().contains("All IPv4"));
         window.findChild<QAction*>("targetSelf")->trigger();
+        QVERIFY(selector->text().contains("This PC"));
+        QVERIFY(selector->text().contains("127.0.0.1"));
         const int port = window.findChild<QLabel*>("boundPort")->text().toInt();
         QVERIFY(port > 0);
         QCOMPARE(window.findChild<QSpinBox*>("peerPort")->value(), port);

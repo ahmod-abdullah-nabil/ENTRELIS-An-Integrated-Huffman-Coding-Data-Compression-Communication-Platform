@@ -1000,27 +1000,46 @@ void Station::buildTransfer(QWidget* page)
     localAddress_->setObjectName("localAddress");
     auto* addresses = new QMenu(localAddress_);
     localAddress_->setMenu(addresses);
-    const auto refreshAddresses = [this, addresses] {
-        const auto ips = ArchiveLink::localAddresses();
-        localAddress_->setText(ips.isEmpty() ? tr("Local addresses") : tr("LAN: %1").arg(ips.front().ip));
-        if (!ips.isEmpty()) { localAddress_->setToolTip(ips.front().adapter + "  " + ips.front().ip); }
+    const auto syncAddress = [this, addresses] {
+        const auto ip = bind_->text().trimmed();
+        QString name;
+        for (auto* action : addresses->actions()) {
+            if (!action->isCheckable()) { continue; }
+            const bool selected = action->data().toString() == ip;
+            action->setChecked(selected);
+            if (selected) { name = action->toolTip(); }
+        }
+        const auto label = name.isEmpty() ? tr("Local addresses") : name;
+        const auto detail = ip.isEmpty() ? label : label + QStringLiteral(" · ") + ip;
+        auto caption = localAddress_->fontMetrics().elidedText(label, Qt::ElideMiddle, 175);
+        if (QHostAddress(ip).protocol() == QAbstractSocket::IPv4Protocol && ip.size() <= 15) {
+            caption += QStringLiteral(" · ") + ip;
+        }
+        localAddress_->setText(caption.replace("&", "&&"));
+        localAddress_->setToolTip(detail);
+        localAddress_->setAccessibleName(detail);
+    };
+    const auto refreshAddresses = [this, addresses, syncAddress] {
         addresses->clear();
-        const auto add = [this, addresses](const QString& title, const QString& ip) {
-            auto* action = addresses->addAction(title, this, [this, ip] { bind_->setText(ip); });
+        const auto add = [this, addresses](QString title, const QString& ip, const QString& name) {
+            auto* action = addresses->addAction(title.replace("&", "&&"), this, [this, ip] { bind_->setText(ip); });
             action->setData(ip);
+            action->setToolTip(name);
             action->setCheckable(true);
-            action->setChecked(bind_->text().trimmed() == ip);
             action->setEnabled(!link_->port());
         };
         if (link_->port()) { addresses->addAction(tr("Stop listening to change the address"))->setEnabled(false); }
-        for (const auto& item : ips) {
-            add(QString(item.adapter).replace("&", "&&") + QStringLiteral("   ·   ") + item.ip, item.ip);
+        for (const auto& item : ArchiveLink::localAddresses()) {
+            add(item.adapter + QStringLiteral("   ·   ") + item.ip, item.ip, item.adapter);
         }
         addresses->addSeparator();
-        add(tr("All IPv4 adapters (0.0.0.0)"), "0.0.0.0");
-        add(tr("This computer only (127.0.0.1)"), "127.0.0.1");
+        add(tr("All IPv4 adapters (0.0.0.0)"), "0.0.0.0", tr("All IPv4"));
+        add(tr("This computer only (127.0.0.1)"), "127.0.0.1", tr("This PC"));
+        syncAddress();
     };
     refreshAddresses();
+    connect(bind_, &QLineEdit::textChanged, this, syncAddress);
+    connect(addresses, &QMenu::triggered, this, syncAddress);
     connect(addresses, &QMenu::aboutToShow, this, refreshAddresses);
     connect(pages_, &QStackedWidget::currentChanged, this, [refreshAddresses](int index) {
         if (index == 4) { refreshAddresses(); }
