@@ -219,6 +219,7 @@ private:
     void resetLayout();
     void updateEndpoints();
     void openPath(const QString& path, bool archive);
+    void loadSource(const QString& path);
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
     void update();
@@ -487,6 +488,7 @@ Station::Station(MainWindow& window) : QWidget(&window)
     auto* toggleLog = button(*railLayout, tr("  Activity Log"), "toggleLog");
     toggleLog->setProperty("role", "stationNav");
     toggleLog->setCheckable(true);
+    toggleLog->setFocusPolicy(Qt::TabFocus);
     toggleLog->setIconSize(QSize(22, 22));
     railLayout->insertWidget(8, toggleLog);
     decorate(toggleLog, Glyph::Log);
@@ -777,7 +779,8 @@ void Station::dropEvent(QDropEvent* event)
     const auto path = urls.front().toLocalFile();
     if (!QFileInfo(path).isFile()) { status(tr("Drop one regular file.")); return; }
     event->acceptProposedAction();
-    openPath(path, pages_->currentIndex() == decoderIndex || path.endsWith(".huf", Qt::CaseInsensitive));
+    const bool text = path.endsWith(".txt", Qt::CaseInsensitive);
+    openPath(path, path.endsWith(".huf", Qt::CaseInsensitive) || (!text && pages_->currentIndex() == decoderIndex));
 }
 
 void Station::buildOverview(QWidget* page)
@@ -1258,6 +1261,30 @@ void Station::openSource()
 void Station::openPath(const QString& path, bool archive)
 {
     if (archive) { verifyPath(path); return; }
+    // File selection and drag-and-drop only nominate a path. Read on explicit confirmation.
+    auto* prompt = new QMessageBox(QMessageBox::NoIcon, tr("Load File"), {}, QMessageBox::NoButton, this);
+    prompt->setOption(QMessageBox::Option::DontUseNativeDialog);
+    prompt->setAttribute(Qt::WA_DeleteOnClose);
+    prompt->setObjectName("confirmLoad");
+    prompt->setPalette(palette());
+    prompt->setIconPixmap(artwork(Glyph::Open, QColor(darkTheme(*this) ? "#6bebc4" : "#12664F"), 34));
+    prompt->setTextFormat(Qt::PlainText);
+    prompt->setText(tr("Load “%1”?").arg(QFileInfo(path).fileName()));
+    prompt->setInformativeText(tr("Select Load File to read this file locally. Nothing is sent.\n\n%1")
+        .arg(QDir::fromNativeSeparators(path)));
+    auto* load = new QPushButton(tr("Load File"));
+    load->setObjectName("loadSource");
+    load->setProperty("role", "primary");
+    prompt->addButton(load, QMessageBox::AcceptRole);
+    auto* cancel = prompt->addButton(tr("Cancel"), QMessageBox::RejectRole);
+    prompt->setDefaultButton(cancel);
+    prompt->setEscapeButton(cancel);
+    connect(load, &QPushButton::clicked, this, [this, path] { loadSource(path); });
+    prompt->open();
+}
+
+void Station::loadSource(const QString& path)
+{
     job(tr("Reading source..."), [path] { return application::readPrefix(path, 4097); }, [this, path](const QByteArray& data) {
         demo_ = false;
         if (!sampleStorage_ || sourcePath_ != path) { sampleStorage_.reset(); }

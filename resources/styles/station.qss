@@ -69,13 +69,13 @@ QFileDialog#stationPicker QHeaderView::section { padding: 7px 6px; }
 QFileDialog#stationPicker QPushButton { min-width: 80px; min-height: 20px; }
 QMessageBox { background: @surface; color: @ink; }
 QMessageBox QLabel { color: @ink; }
-QMessageBox#confirmReplace QLabel#qt_msgbox_label {
+QMessageBox#confirmLoad QLabel#qt_msgbox_label, QMessageBox#confirmReplace QLabel#qt_msgbox_label {
     font-size: 18px; font-weight: 650; color: @brand;
 }
-QMessageBox#confirmReplace QLabel#qt_msgbox_informativelabel {
+QMessageBox#confirmLoad QLabel#qt_msgbox_informativelabel, QMessageBox#confirmReplace QLabel#qt_msgbox_informativelabel {
     min-width: 370px; font-size: 14px; padding: 0 0 6px;
 }
-QMessageBox#confirmReplace QPushButton { min-width: 72px; padding: 8px 14px; }
+QMessageBox#confirmLoad QPushButton, QMessageBox#confirmReplace QPushButton { min-width: 72px; padding: 8px 14px; }
 QMessageBox#confirmReplace QPushButton#replaceFile {
     background: @surface; border-color: @error; color: @error;
 }

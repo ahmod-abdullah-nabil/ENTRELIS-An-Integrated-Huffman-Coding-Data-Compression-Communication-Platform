@@ -89,7 +89,7 @@ Choose **Save bits** to see those same decoded bytes as `01000010 01000001 01000
 
 ### Compress your own file
 
-1. Choose **Open File** (`Ctrl+O`) and browse to [examples/input](examples/input). Press **Ctrl+F**, type `station` and select [station-letter.txt](examples/input/station-letter.txt). You can also choose a binary file.
+1. Choose **Open File** (`Ctrl+O`) and select [station-letter.txt](examples/input/station-letter.txt), or drag a text file into the window. Review the path and click **Load File** to read it locally. **Cancel** keeps the current session. Binary sources use the same steps. Automatic tree building starts only after confirmation. Sending requires a separate action.
 2. Choose **Build Tree**. Click a row in either table to trace the code for that byte.
 3. Choose **Encode** and save `station-letter.huf`. Open [Bit Inspector](docs/images/bit-inspector-light.png) to see the source, packed bits, padding and header bytes side by side.
 

@@ -84,6 +84,16 @@ void selectFile(QPushButton* button, const QString& path)
     button->click();
 }
 
+void confirmSource()
+{
+    auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+    QVERIFY(prompt);
+    QCOMPARE(prompt->objectName(), "confirmLoad");
+    auto* load = prompt->findChild<QPushButton*>("loadSource");
+    QVERIFY(load);
+    load->click();
+}
+
 void writeFile(const QString& path, const QByteArray& contents)
 {
     QFile file(path);
@@ -204,6 +214,7 @@ private slots:
     void collapsingLogMakesRoomForEveryView();
     void remembersPreferencesWithoutChangingTheOpenSession();
     void usesFoldersAndBuildsWithoutWriting();
+    void waitsForManualTextLoad();
     void filtersFilesInThemedOpenDialogs();
     void savesShortcutsAndRestoresOnlyPreferences();
     void remembersPeerOnlyWhenEnabled();
@@ -889,6 +900,7 @@ void StationTest::renderDemo()
     click("toggleTheme");
     capture("lightStudio");
     pick(letter, "open-file");
+    confirmSource();
     QTRY_VERIFY(button("buildTree")->isEnabled());
     click("buildTree");
     QTRY_VERIFY(button("encodeArchive")->isEnabled());
@@ -1161,7 +1173,16 @@ void StationTest::collapsingLogMakesRoomForEveryView()
     auto* log = window.findChild<QPlainTextEdit*>("operationLog");
     QVERIFY(pages && toggle && log);
     QVERIFY(!log->isVisible());
-    toggle->click();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QTest::mouseClick(toggle, Qt::LeftButton);
+    QVERIFY(log->isVisible());
+    QTest::mouseClick(toggle, Qt::LeftButton);
+    QVERIFY(!log->isVisible());
+    QVERIFY(!toggle->hasFocus());
+    toggle->setFocus(Qt::TabFocusReason);
+    QTest::keyClick(toggle, Qt::Key_Space);
+    QVERIFY(toggle->hasFocus());
+    QVERIFY(log->isVisible());
     for (const auto size : {QSize(1250, 760), QSize(1040, 690)}) {
         window.resize(size);
         QTRY_COMPARE(window.size(), size);
@@ -1193,6 +1214,7 @@ void StationTest::exchangesEnglishFilesInBothDirections()
         QVERIFY(!source.isEmpty());
         station.show();
         selectFile(station.findChild<QPushButton*>("openSource"), source);
+        confirmSource();
         auto* build = station.findChild<QPushButton*>("buildTree");
         QTRY_VERIFY(build->isEnabled());
         build->click();
@@ -1257,6 +1279,7 @@ void StationTest::buildsBeforeWritingAndRoundTripsAcrossTwoStations()
         QVERIFY(nav->isChecked());
     }
     selectFile(sender.findChild<QPushButton*>("openSource"), input);
+    confirmSource();
     auto* build = sender.findChild<QPushButton*>("buildTree");
     auto* encode = sender.findChild<QPushButton*>("encodeArchive");
     QVERIFY(build && encode);
@@ -1730,6 +1753,33 @@ void StationTest::filtersFilesInThemedOpenDialogs()
     }
 }
 
+void StationTest::waitsForManualTextLoad()
+{
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    const auto path = folder.filePath("letter.TXT");
+    writeFile(path, "before confirmation");
+    MainWindow window;
+    window.show();
+    auto* preview = window.findChild<QPlainTextEdit*>("sourcePreview");
+    const auto previous = preview->toPlainText();
+    window.findChild<QCheckBox*>("autoBuild")->setChecked(true);
+    selectFile(window.findChild<QPushButton*>("openSource"), path);
+    auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+    QVERIFY(prompt);
+    QCOMPARE(prompt->objectName(), "confirmLoad");
+    QCOMPARE(preview->toPlainText(), previous);
+    QTest::keyClick(prompt, Qt::Key_Escape);
+    QCOMPARE(preview->toPlainText(), previous);
+    dropArchive(window, path);
+    QCOMPARE(preview->toPlainText(), previous);
+    writeFile(path, "ABBA");
+    confirmSource();
+    QTRY_COMPARE(preview->toPlainText(), QStringLiteral("ABBA"));
+    QTRY_COMPARE(window.findChild<QTableView*>("studioCodes")->model()->rowCount(), 2);
+    QVERIFY(!window.findChild<QPushButton*>("sendArchive")->isEnabled());
+}
+
 void StationTest::usesFoldersAndBuildsWithoutWriting()
 {
     QTemporaryDir input;
@@ -1766,6 +1816,7 @@ void StationTest::usesFoldersAndBuildsWithoutWriting()
     };
     checkDialog("openSource", input.path(), {});
     selectFile(reopened.findChild<QPushButton*>("openSource"), file);
+    confirmSource();
     auto* encode = reopened.findChild<QPushButton*>("encodeArchive");
     QTRY_VERIFY(encode->isEnabled());
     QCOMPARE(reopened.findChild<QTableView*>("studioCodes")->model()->rowCount(), 3);

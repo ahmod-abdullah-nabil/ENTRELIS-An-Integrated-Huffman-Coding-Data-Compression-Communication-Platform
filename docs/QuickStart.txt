@@ -45,7 +45,9 @@ Decompression under Settings > Start page.
 
 Encode and recover a file
 -------------------------
-1. Select Open File and choose examples\station-letter.txt.
+1. Select Open File and choose examples\station-letter.txt, or drop a
+   .txt file into the window. Check the path and click Load File to read
+   the source locally. Cancel keeps your current session.
 2. Select Build Tree. Click a character to follow its path in the tree.
 3. Select Encode and save a new .huf archive in a writable folder.
 4. Select Decompress and choose a new name for the recovered file.

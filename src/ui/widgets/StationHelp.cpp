@@ -117,7 +117,7 @@ void showWalkthrough(QWidget* station, QButtonGroup* navigation)
     };
     const std::array steps{
         Step{tr("Open a file"), Glyph::Open, tr("Start with a source file"),
-            tr("In Compression Studio, choose Open File or drop a file into the window. "
+            tr("Choose Open File or drop a .txt file, then select Load File to read it. "
                "To practice, choose Load Sample from the station menu."),
             tr("Already have a .huf file? Select Decompress on the left."), navigation->button(0)},
         Step{tr("Build the tree"), Glyph::Tree, tr("Read a Huffman code"),
