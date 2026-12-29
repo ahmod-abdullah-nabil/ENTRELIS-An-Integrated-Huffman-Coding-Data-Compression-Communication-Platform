@@ -32,6 +32,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QScopeGuard>
+#include <QScrollBar>
 #include <QSlider>
 #include <QSpinBox>
 #include <QSplitter>
@@ -42,6 +43,7 @@
 #include <QTimer>
 #include <QTreeView>
 #include <QVariantAnimation>
+#include <QWheelEvent>
 #include <QtTest>
 
 using entrelis::ui::MainWindow;
@@ -263,6 +265,33 @@ private slots:
         QTRY_COMPARE(window.findChild<QLabel*>("verifiedSends")->text(), QStringLiteral("2"));
         QCOMPARE(window.findChild<QLabel*>("verifiedReceipts")->text(), QStringLiteral("2"));
         capturePopup(&window, "local-delivery");
+    }
+    void scrollsEncodedBitStream()
+    {
+        MainWindow window;
+        window.show();
+        auto* bits = window.findChild<QPlainTextEdit*>("studioBits");
+        QVERIFY(bits);
+        bits->setFixedSize(530, 53);
+        bits->setPlainText(QStringLiteral("11111111 00000000 ").repeated(200));
+        auto* bar = bits->verticalScrollBar();
+        QTRY_VERIFY(bar->maximum() > 0);
+        const auto wheel = [&](int delta) {
+            auto* view = bits->viewport();
+            const auto pos = view->rect().center();
+            QWheelEvent event(pos, view->mapToGlobal(pos), {}, QPoint(0, delta),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QApplication::sendEvent(view, &event);
+        };
+        bar->setValue(0);
+        wheel(-120);
+        QVERIFY(bar->value() > 0);
+        const int first = bar->value();
+        wheel(-120);
+        QVERIFY(bar->value() > first);
+        wheel(120);
+        wheel(120);
+        QCOMPARE(bar->value(), 0);
     }
     void renderStudio();
     void languageSelection();

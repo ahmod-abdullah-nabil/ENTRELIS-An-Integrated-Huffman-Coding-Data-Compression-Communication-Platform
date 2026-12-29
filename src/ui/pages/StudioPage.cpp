@@ -14,6 +14,7 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QStyle>
 #include <QVBoxLayout>
 
@@ -65,9 +66,20 @@ public:
         setReadOnly(true);
         document()->setDocumentMargin(0);
         setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+        verticalScrollBar()->installEventFilter(this);
     }
 
 protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        // A single visible wrapped line can give Qt a zero page step, blocking wheel input.
+        if (event->type() == QEvent::Wheel && watched == verticalScrollBar() &&
+            verticalScrollBar()->pageStep() == 0) {
+            verticalScrollBar()->setPageStep(1);
+        }
+        return QPlainTextEdit::eventFilter(watched, event);
+    }
+
     void resizeEvent(QResizeEvent* event) override
     {
         QPlainTextEdit::resizeEvent(event);
