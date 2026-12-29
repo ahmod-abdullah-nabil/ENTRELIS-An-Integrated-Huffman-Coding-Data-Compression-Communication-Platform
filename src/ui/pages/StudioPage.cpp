@@ -205,7 +205,10 @@ StudioPage::StudioPage(QWidget* parent) : QWidget(parent)
     fileColumn_ = new PanelSplitter(Qt::Vertical, "studioSummary", {1, 1});
     reportColumn_ = new PanelSplitter(Qt::Vertical, "studioSummary", {1, 1});
     fileColumn_->alignWith(reportColumn_);
-    auto* file = panel(tr("File Information"), Glyph::File);
+    edit_ = new QPushButton(tr("Edit Text"));
+    edit_->setObjectName("editSource");
+    edit_->setProperty("role", "mini");
+    auto* file = panel(tr("File Info"), Glyph::File, edit_);
     fileColumn_->addWidget(file->parentWidget());
     auto* fileRow = new QHBoxLayout;
     file->addLayout(fileRow);

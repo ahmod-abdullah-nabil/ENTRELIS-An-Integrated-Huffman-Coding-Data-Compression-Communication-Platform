@@ -8,6 +8,7 @@
 class QPlainTextEdit;
 class QLabel;
 class QProgressBar;
+class QPushButton;
 
 namespace entrelis::ui {
 
@@ -23,6 +24,7 @@ class StudioPage final : public QWidget
 
 public:
     explicit StudioPage(QWidget* parent);
+    QPushButton* editButton() const { return edit_; }
     void display(const QString& file, quint64 size, const format::CompressionSnapshot& report,
         const QString& stream, const QByteArray& archive, bool sample, bool sent, bool decoded);
     void endpoint(const QString& listener, const QString& peer, bool received);
@@ -47,6 +49,7 @@ private:
     PanelSplitter* fileColumn_{};
     PanelSplitter* reportColumn_{};
     QLabel* checksum_{};
+    QPushButton* edit_{};
     QLabel* treeStep_{};
     QLabel* listener_{};
     QLabel* hexHeader_{};

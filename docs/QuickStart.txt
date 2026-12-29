@@ -48,7 +48,9 @@ Encode and recover a file
 1. Select Open File and choose examples\station-letter.txt, or drop a
    .txt file into the window. Check the path and click Load File to read
    the source locally. Cancel keeps your current session.
-2. Select Build Tree. Click a character to follow its path in the tree.
+2. Select Build Tree to use the original, or choose Edit Text in File Info
+   to revise UTF-8 text up to 1 MiB. Apply and Build Tree uses a temporary
+   copy and leaves the original untouched. Click a character to trace it.
 3. Select Encode and save a new .huf archive in a writable folder.
 4. Select Decompress and choose a new name for the recovered file.
 
@@ -56,7 +58,7 @@ Overview compares the input, packed payload and complete archive.
 In Settings, choose a theme and startup preferences. Activity Log
 shows the latest file and network operations.
 The code table, CRC32 and original filename are stored in each archive.
-For this example, 1,372 bytes become 734 payload bytes plus a 96-byte
+For the unedited letter, 1,372 bytes become 734 payload bytes plus a 96-byte
 header. Check Analytics for the total size including overhead.
 The examples folder also has a short telegram and a complete book.
 

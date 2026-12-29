@@ -9,6 +9,7 @@
 #include "format/HufSerializer.hpp"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QStringDecoder>
 #include <QTemporaryDir>
 
@@ -137,12 +138,19 @@ format::CompressionSnapshot encodeFile(const QString& source, const QString& des
 
 SampleSource createSample()
 {
+    return createEditedSource(QStringLiteral("sample.txt"), sampleText());
+}
+
+SampleSource createEditedSource(const QString& original, const QByteArray& contents)
+{
+    if (contents.size() > editorLimit || contents.contains('\0') || !contents.isValidUtf8()) {
+        throw std::invalid_argument("Invalid editor contents");
+    }
     const auto storage = std::make_shared<QTemporaryDir>();
     if (!storage->isValid()) { throw std::runtime_error(storage->errorString().toStdString()); }
-    const auto path = storage->filePath(QStringLiteral("sample.txt"));
-    const auto text = sampleText();
-    writeNew(path, text);
-    return {storage, path, text};
+    const auto path = storage->filePath(QFileInfo(original).fileName());
+    writeNew(path, contents);
+    return {storage, path, contents.left(previewBytes + 1)};
 }
 
 QByteArray readPrefix(const QString& path, qint64 limit)

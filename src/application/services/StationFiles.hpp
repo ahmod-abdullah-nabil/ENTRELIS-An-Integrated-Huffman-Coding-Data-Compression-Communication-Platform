@@ -40,6 +40,8 @@ format::CompressionSnapshot sampleReport();
 // The report holds the whole payload, so archivePreview() returns the complete archive to send.
 format::CompressionSnapshot encodeMessage(const QString& text);
 SampleSource createSample();
+inline constexpr qint64 editorLimit = 1024 * 1024;
+SampleSource createEditedSource(const QString& original, const QByteArray& contents);
 format::CompressionSnapshot encodeFile(const QString& source, const QString& destination,
     const format::Replacement& replacement = {});
 format::CompressionSnapshot analyzeFile(const QString& source);

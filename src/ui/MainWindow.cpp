@@ -46,6 +46,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QDialog>
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
@@ -220,6 +221,9 @@ private:
     void updateEndpoints();
     void openPath(const QString& path, bool archive);
     void loadSource(const QString& path);
+    void editSource();
+    void showEditor(const QByteArray& data);
+    QString activeSource() const { return edited_ ? edited_->path : sourcePath_; }
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
     void update();
@@ -267,6 +271,7 @@ private:
 
     ArchiveLink* link_ = new ArchiveLink(this);
     std::shared_ptr<QTemporaryDir> sampleStorage_;
+    std::optional<application::SampleSource> edited_;
     QString sourcePath_;
     QString archivePath_;
     format::CompressionSnapshot report_;
@@ -551,6 +556,7 @@ Station::Station(MainWindow& window) : QWidget(&window)
     auto* studioLayout = new QVBoxLayout(pages_->widget(0));
     studioLayout->setContentsMargins(0, 0, 0, 0);
     studioLayout->addWidget(studio_ = new StudioPage(nullptr));
+    connect(studio_->editButton(), &QPushButton::clicked, this, &Station::editSource);
     connect(studio_, &StudioPage::navigate, pages_, &QStackedWidget::setCurrentIndex);
     auto* restoreLayout = new QVBoxLayout(pages_->widget(decoderIndex));
     restoreLayout->setContentsMargins(0, 0, 0, 0);
@@ -1162,12 +1168,15 @@ void Station::update()
     findChild<QPushButton*>("loadSample")->setEnabled(idle);
     sampleAction_->setEnabled(idle);
     export_->setEnabled(idle && bool(report_));
+    studio_->editButton()->setVisible(!sourcePath_.isEmpty());
+    studio_->editButton()->setEnabled(idle && !sourcePath_.isEmpty());
+    studio_->editButton()->setText(edited_ ? tr("Edit Text") + QStringLiteral(" *") : tr("Edit Text"));
     const auto current = demo_ ? QStringLiteral("sample.txt") : sourcePath_.isEmpty() ? archivePath_ : sourcePath_;
     transferArchive_->setText(archivePath_.isEmpty() ? tr("No archive selected") : QFileInfo(archivePath_).fileName());
     sourceLabel_->setText(demo_ ? tr("Sample text  ·  in memory") : opened_ ? tr("Verified original bytes") :
         sourcePath_.isEmpty() ? tr("No source loaded") : QDir::toNativeSeparators(sourcePath_));
     archiveLabel_->setText(archivePath_.isEmpty() ? tr("Choose a .huf destination when encoding.") : QDir::toNativeSeparators(archivePath_));
-    const auto sourceSize = report_ ? report_->originalSize : quint64(QFileInfo(sourcePath_).size());
+    const auto sourceSize = report_ ? report_->originalSize : quint64(QFileInfo(activeSource()).size());
     const std::array<quint64, 3> lengths{sourceSize, report_ ? report_->payloadSize() : 0, report_ ? report_->archiveSize() : 0};
     const auto largest = std::max(lengths[0], lengths[2]);
     for (int i = 0; i < 3; ++i) {
@@ -1289,6 +1298,7 @@ void Station::loadSource(const QString& path)
         demo_ = false;
         if (!sampleStorage_ || sourcePath_ != path) { sampleStorage_.reset(); }
         sourcePath_ = path;
+        edited_.reset();
         archivePath_.clear();
         opened_.reset();
         report_.reset();
@@ -1299,6 +1309,90 @@ void Station::loadSource(const QString& path)
         status(tr("Loaded %1").arg(QFileInfo(path).fileName()));
         if (settings_->autoBuild()) { analyze(); }
     });
+}
+
+void Station::editSource()
+{
+    job(tr("Reading source..."), [path = activeSource()] {
+        return application::readPrefix(path, application::editorLimit + 1);
+    }, [this](const QByteArray& data) { showEditor(data); });
+}
+
+void Station::showEditor(const QByteArray& data)
+{
+    const auto text = application::utf8Preview(data, false);
+    if (data.size() > application::editorLimit || !text) {
+        status(tr("Editing requires UTF-8 text up to 1 MiB. You can still encode the original file."));
+        return;
+    }
+    status(tr("Edit Text"));
+    auto* dialog = new QDialog(this);
+    dialog->setPalette(palette());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setObjectName("sourceEditor");
+    dialog->setWindowTitle(tr("Edit Text") + QStringLiteral(" — ") + QFileInfo(sourcePath_).fileName());
+    dialog->resize(720, 480);
+    auto* layout = new QVBoxLayout(dialog);
+    layout->setContentsMargins(20, 18, 20, 18);
+    layout->setSpacing(12);
+    auto* hint = label(tr("Edits apply to this session only. The original file stays unchanged."));
+    const auto pairs = data.count("\r\n");
+    if ((pairs && (data.count('\r') != pairs || data.count('\n') != pairs))
+        || (!pairs && data.contains('\r') && data.contains('\n'))) {
+        hint->setText(hint->text() + " " + tr("Mixed line endings will be normalized."));
+    }
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+    auto* editor = new QPlainTextEdit;
+    editor->setObjectName("sourceText");
+    editor->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    editor->setPlainText(*text);
+    layout->addWidget(editor, 1);
+    auto* row = new QHBoxLayout;
+    layout->addLayout(row);
+    auto* count = label({});
+    row->addWidget(count);
+    row->addStretch();
+    auto* cancel = button(*row, tr("Cancel"), "cancelEdit");
+    auto* apply = button(*row, tr("Apply and Build Tree"), "applyEdit");
+    apply->setProperty("role", "primary");
+    cancel->setAutoDefault(false);
+    apply->setAutoDefault(false);
+    const auto bytes = [editor, bom = data.startsWith("\xef\xbb\xbf"),
+        crlf = data.contains("\r\n"), cr = data.contains('\r') && !data.contains('\n')] {
+        auto result = editor->document()->toRawText().replace(QChar::ParagraphSeparator, '\n').toUtf8();
+        if (crlf) { result.replace("\n", "\r\n"); }
+        else if (cr) { result.replace('\n', '\r'); }
+        if (bom) { result.prepend("\xef\xbb\xbf"); }
+        return result;
+    };
+    const auto refresh = [this, bytes, editor, count, apply] {
+        const auto contents = bytes();
+        const bool valid = contents.size() <= application::editorLimit && !contents.contains('\0');
+        count->setText(valid ? tr("%1 B").arg(contents.size()) : tr("UTF-8 text only, up to 1 MiB"));
+        apply->setEnabled(valid && editor->document()->isModified());
+    };
+    connect(editor, &QPlainTextEdit::textChanged, dialog, refresh);
+    connect(cancel, &QPushButton::clicked, dialog, &QDialog::reject);
+    connect(apply, &QPushButton::clicked, dialog, [this, dialog, bytes, hint] {
+        try {
+            edited_ = application::createEditedSource(sourcePath_, bytes());
+        } catch (const std::exception& error) {
+            hint->setText(tr("Failed: %1").arg(QString::fromUtf8(error.what())));
+            return;
+        }
+        dialog->accept();
+        const auto& prefix = edited_->preview;
+        sourcePreview_->setPlainText(textPreview(prefix.left(4096), prefix.size() > 4096));
+        report_.reset();
+        archivePath_.clear();
+        decoder_->clear();
+        sent_ = decoded_ = false;
+        analyze();
+    });
+    refresh();
+    dialog->open();
+    editor->setFocus();
 }
 
 void Station::openArchive(bool saveAfter)
@@ -1328,6 +1422,7 @@ void Station::inspectArchive(const VerifiedArchive& result)
 {
     demo_ = false;
     sampleStorage_.reset();
+    edited_.reset();
     sourcePath_.clear();
     sourcePreview_->setPlainText(textPreview(result.preview, result.originalSize > quint64(result.preview.size())));
     archivePath_ = result.archivePath;
@@ -1391,7 +1486,7 @@ void Station::saveIncoming()
 
 void Station::analyze()
 {
-    job(tr("Building Huffman tree..."), [path = sourcePath_, storage = sampleStorage_] {
+    job(tr("Building Huffman tree..."), [path = activeSource(), storage = edited_ ? edited_->storage : sampleStorage_] {
         return path.isEmpty() ? application::sampleReport() : application::analyzeFile(path);
     }, [this](const format::CompressionSnapshot& result) {
         report_ = result;
@@ -1408,7 +1503,7 @@ void Station::encode()
     const auto suggested = (demo_ || sampleStorage_) ? QDir::home().filePath(basename) : QDir(QFileInfo(sourcePath_).absolutePath()).filePath(basename);
     const auto target = chooseOutput(tr("Save Huffman archive"), suggested, tr("Huffman archives (*.huf)"), "huf");
     if (target.path.isEmpty()) { return; }
-    job(tr("Encoding archive..."), [path = sourcePath_, storage = sampleStorage_, target] {
+    job(tr("Encoding archive..."), [path = activeSource(), storage = edited_ ? edited_->storage : sampleStorage_, target] {
         return application::encodeFile(path, target.path, target.replacement);
     }, [this, destination = target.path](const format::CompressionSnapshot& result) {
         report_ = result;
@@ -1600,6 +1695,7 @@ void Station::reset()
     decoder_->clear();
     sourcePath_.clear();
     sampleStorage_.reset();
+    edited_.reset();
     archivePath_.clear();
     report_.reset();
     opened_.reset();
@@ -1628,6 +1724,7 @@ void Station::loadSample()
     job(tr("Loading sample..."), [] { return application::createSample(); }, [this](const auto& sample) {
         demo_ = false;
         sampleStorage_ = sample.storage;
+        edited_.reset();
         sourcePath_ = sample.path;
         archivePath_.clear();
         decoder_->clear();

@@ -215,6 +215,7 @@ private slots:
     void remembersPreferencesWithoutChangingTheOpenSession();
     void usesFoldersAndBuildsWithoutWriting();
     void waitsForManualTextLoad();
+    void editsFullSourceBeforeEncoding();
     void filtersFilesInThemedOpenDialogs();
     void savesShortcutsAndRestoresOnlyPreferences();
     void remembersPeerOnlyWhenEnabled();
@@ -1778,6 +1779,71 @@ void StationTest::waitsForManualTextLoad()
     QTRY_COMPARE(preview->toPlainText(), QStringLiteral("ABBA"));
     QTRY_COMPARE(window.findChild<QTableView*>("studioCodes")->model()->rowCount(), 2);
     QVERIFY(!window.findChild<QPushButton*>("sendArchive")->isEnabled());
+}
+
+void StationTest::editsFullSourceBeforeEncoding()
+{
+    using namespace entrelis::application;
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    const auto path = folder.filePath("letter.txt");
+    const auto archive = folder.filePath("letter.huf");
+    const auto original = QByteArray("\xef\xbb\xbf") + QByteArray(5000, 'A') + "\r\nend";
+    writeFile(path, original);
+    MainWindow window;
+    window.show();
+    const auto button = [&](const char* id) { return window.findChild<QPushButton*>(id); };
+    auto* edit = button("editSource");
+    QVERIFY(edit && !edit->isEnabled());
+    window.findChild<QCheckBox*>("autoBuild")->setChecked(false);
+    selectFile(button("openSource"), path);
+    confirmSource();
+    QTRY_VERIFY(edit->isEnabled());
+    edit->click();
+    QTRY_VERIFY(QApplication::activeModalWidget());
+    auto* dialog = QApplication::activeModalWidget();
+    auto* input = dialog->findChild<QPlainTextEdit*>("sourceText");
+    QVERIFY(input);
+    QCOMPARE(input->toPlainText(), QString(5000, 'A') + "\nend");
+    auto* apply = dialog->findChild<QPushButton*>("applyEdit");
+    QVERIFY(!apply->isEnabled());
+    input->moveCursor(QTextCursor::End);
+    const auto extra = QStringLiteral("\n中文 বাংলা");
+    input->insertPlainText(extra);
+    QVERIFY(apply->isEnabled());
+    capturePopup(dialog, "source-editor");
+    apply->click();
+    QTRY_VERIFY(button("encodeArchive")->isEnabled());
+    selectFile(button("encodeArchive"), archive);
+    QTRY_VERIFY(button("sendArchive")->isEnabled());
+    const auto expected = original + QByteArray("\r\n") + extra.mid(1).toUtf8();
+    const auto verified = verifyArchive(archive);
+    QCOMPARE(readPrefix(verified.recoveredPath, expected.size() + 1), expected);
+    QCOMPARE(readPrefix(path, original.size() + 1), original);
+    edit->click();
+    QTRY_VERIFY(QApplication::activeModalWidget());
+    dialog = QApplication::activeModalWidget();
+    input = dialog->findChild<QPlainTextEdit*>("sourceText");
+    QVERIFY(input->toPlainText().endsWith(extra));
+    input->clear();
+    dialog->findChild<QPushButton*>("cancelEdit")->click();
+    QVERIFY(button("sendArchive")->isEnabled());
+    edit->click();
+    QTRY_VERIFY(QApplication::activeModalWidget());
+    dialog = QApplication::activeModalWidget();
+    input = dialog->findChild<QPlainTextEdit*>("sourceText");
+    QVERIFY(input->toPlainText().endsWith(extra));
+    input->selectAll();
+    input->insertPlainText("ABBA");
+    dialog->findChild<QPushButton*>("applyEdit")->click();
+    QTRY_VERIFY(button("encodeArchive")->isEnabled());
+    QVERIFY(!button("sendArchive")->isEnabled());
+    QCOMPARE(window.findChild<QPlainTextEdit*>("sourcePreview")->toPlainText(), QStringLiteral("ABBA"));
+    selectFile(button("openSource"), path);
+    confirmSource();
+    QTRY_VERIFY(edit->isEnabled());
+    QVERIFY(!button("encodeArchive")->isEnabled());
+    QVERIFY(window.findChild<QPlainTextEdit*>("sourcePreview")->toPlainText().startsWith("AAAA"));
 }
 
 void StationTest::usesFoldersAndBuildsWithoutWriting()
