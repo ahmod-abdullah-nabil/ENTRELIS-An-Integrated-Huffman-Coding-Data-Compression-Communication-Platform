@@ -206,6 +206,10 @@ private slots:
         capturePopup(&window, "empty-start");
         window.findChild<QPushButton*>("nav4")->click();
         auto* selector = window.findChild<QPushButton*>("localAddress");
+        auto* bound = window.findChild<QLabel*>("boundPort");
+        QVERIFY(bound);
+        QCOMPARE(bound->alignment(), Qt::Alignment(Qt::AlignCenter));
+        capturePopup(bound, "port-idle");
         auto* listen = window.findChild<QLineEdit*>("listenAddress");
         auto* menu = selector->menu();
         QVERIFY(selector->text().contains("127.0.0.1"));
@@ -238,8 +242,10 @@ private slots:
         window.findChild<QAction*>("targetSelf")->trigger();
         QVERIFY(selector->text().contains("This PC"));
         QVERIFY(selector->text().contains("127.0.0.1"));
-        const int port = window.findChild<QLabel*>("boundPort")->text().toInt();
+        const int port = bound->text().toInt();
         QVERIFY(port > 0);
+        QCOMPARE(bound->alignment(), Qt::Alignment(Qt::AlignCenter));
+        capturePopup(bound, "port-active");
         QCOMPARE(window.findChild<QSpinBox*>("peerPort")->value(), port);
         window.findChild<QPushButton*>("testPeer")->click();
         QTRY_VERIFY(window.findChild<QLabel*>("transferOutcome")->text().contains("reachable"));

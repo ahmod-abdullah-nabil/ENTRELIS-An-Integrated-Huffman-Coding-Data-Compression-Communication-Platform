@@ -973,6 +973,7 @@ void Station::buildTransfer(QWidget* page)
     field(2, {}, listen_);
     port_ = label({}, "stationBadge");
     port_->setObjectName("boundPort");
+    port_->setAlignment(Qt::AlignCenter);
     field(3, tr("BOUND PORT"), port_);
     const bool remember = preferences::rememberPeer();
     peer_ = new QLineEdit(remember ? preferences::peerAddress() : preferences::peerAddress.fallback);
