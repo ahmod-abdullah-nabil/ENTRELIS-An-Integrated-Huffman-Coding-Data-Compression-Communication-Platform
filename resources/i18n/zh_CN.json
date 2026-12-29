@@ -38,6 +38,7 @@
     "No LAN IPv4": "无局域网 IPv4",
     "All IPv4": "所有 IPv4 网卡",
     "This PC": "仅本机",
+    "Messages appear here.": "消息将显示在此处。",
     "All IPv4 adapters (0.0.0.0)": "所有 IPv4 网卡 (0.0.0.0)",
     "This computer only (127.0.0.1)": "仅本机 (127.0.0.1)",
     "Local only. Select LAN to receive from another PC.": "仅本机。跨机接收请选择局域网地址。",

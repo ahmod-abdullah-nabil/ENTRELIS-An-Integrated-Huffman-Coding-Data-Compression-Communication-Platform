@@ -38,6 +38,7 @@
     "No LAN IPv4": "LAN IPv4 নেই",
     "All IPv4": "সব IPv4",
     "This PC": "এই কম্পিউটার",
+    "Messages appear here.": "বার্তা এখানে দেখা যাবে।",
     "All IPv4 adapters (0.0.0.0)": "সব IPv4 (0.0.0.0)",
     "This computer only (127.0.0.1)": "শুধু এই পিসি (127.0.0.1)",
     "Local only. Select LAN to receive from another PC.": "শুধু এই পিসি। অন্য পিসির জন্য LAN বাছুন।",

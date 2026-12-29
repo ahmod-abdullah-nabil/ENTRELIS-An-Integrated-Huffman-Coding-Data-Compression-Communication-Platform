@@ -145,10 +145,23 @@ QString textPreview(const QByteArray& bytes, bool clipped = false)
     return QString::fromLatin1(bytes.toHex(' '));
 }
 
+// The outer scroll area should grow only for the controls' minimum height.
+// The conversation and received previews already scroll independently.
+class NetworkPanelsItem final : public QWidgetItem
+{
+public:
+    using QWidgetItem::QWidgetItem;
+    QSize sizeHint() const override
+    {
+        return {QWidgetItem::sizeHint().width(), minimumSize().height()};
+    }
+};
+
 class SignalPreview final : public QWidget
 {
 public:
-    SignalPreview() { setMinimumHeight(72); }
+    SignalPreview() { setMinimumHeight(32); }
+    QSize sizeHint() const override { return {100, 72}; }
     void setPayload(const QByteArray& payload, quint64 bitCount)
     {
         data_ = payload.left(8);
@@ -160,8 +173,8 @@ protected:
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
-        constexpr qreal high = 14;
-        const qreal low = height() - 14;
+        const qreal high = height() * 0.18;
+        const qreal low = height() - high;
         painter.setPen(QPen(QColor(darkTheme(*this) ? "#324b5a" : "#CCDFD3"), 1, Qt::DashLine));
         for (const auto y : {high, low}) { painter.drawLine(QPointF(0, y), QPointF(width(), y)); }
         if (!count_) { return; }
@@ -927,12 +940,14 @@ void Station::buildTransfer(QWidget* page)
     wrapper->addWidget(scroll);
     auto* content = new QWidget;
     content->setObjectName("studioBody");
-    content->setMinimumSize(780, 518);
+    content->setMinimumWidth(780);
     scroll->setWidget(content);
     auto* layout = new QVBoxLayout(content);
-    layout->setContentsMargins(18, 2, 18, 14);
-    layout->setSpacing(12);
+    layout->setContentsMargins(18, 2, 18, 6);
+    layout->setSpacing(8);
     auto* connection = card({});
+    connection->setContentsMargins(14, 7, 14, 7);
+    connection->setSpacing(4);
     layout->addWidget(connection->parentWidget());
     auto* heading = new QHBoxLayout;
     heading->addWidget(label(tr("Connection"), "sectionHeading"));
@@ -1136,14 +1151,17 @@ void Station::buildTransfer(QWidget* page)
     updateSecurity();
 
     auto* columns = new PanelSplitter(Qt::Horizontal, "networkColumns", {500, 400, 400});
-    layout->addWidget(columns, 1);
+    columns->setParent(content);
+    layout->addItem(new NetworkPanelsItem(columns));
+    layout->setStretch(1, 1);
     auto* messages = card(*columns, tr("01   Messages"));
     messages->parentWidget()->setMinimumWidth(220);
     conversation_ = new QTextEdit;
     conversation_->setObjectName("conversation");
     conversation_->setReadOnly(true);
-    conversation_->setPlaceholderText(tr("Type a message below. It is Huffman coded, sent as one binary archive "
-                                         "and decoded by the other station."));
+    conversation_->setPlaceholderText(tr("Messages appear here."));
+    conversation_->setToolTip(tr("Type a message below. It is Huffman coded, sent as one binary archive "
+                                 "and decoded by the other station."));
     messages->addWidget(conversation_, 1);
     conversation_->setAccessibleName(tr("Conversation"));
     conversation_->document()->setMaximumBlockCount(2000);
@@ -1162,6 +1180,7 @@ void Station::buildTransfer(QWidget* page)
     connect(sendMessage_, &QPushButton::clicked, this, &Station::sendMessage);
 
     auto* channel = card(*columns, tr("02   Send an archive"));
+    channel->setSpacing(4);
     transferArchive_ = label({}, "stationBadge");
     transferArchive_->setWordWrap(true);
     channel->addWidget(transferArchive_);
@@ -1176,6 +1195,7 @@ void Station::buildTransfer(QWidget* page)
         box.addWidget(label(name));
         auto* bar = new QProgressBar;
         bar->setAccessibleName(name);
+        bar->setFixedHeight(21);
         bar->setRange(0, 1);
         bar->setValue(0);
         bar->setFormat(QStringLiteral("0 B"));
@@ -1193,6 +1213,7 @@ void Station::buildTransfer(QWidget* page)
     transferOutcome_->setWordWrap(true);
     channel->addWidget(transferOutcome_);
     transferStats_ = label({});
+    transferStats_->hide();
     transferStats_->setWordWrap(true);
     channel->addWidget(transferStats_);
     channel->addStretch();
@@ -1269,6 +1290,7 @@ void Station::buildTransfer(QWidget* page)
             const auto speed = double(sentBytes_) * 1000.0 / 1024.0 / double(elapsed);
             studio_->verifiedSend(elapsed, speed);
             transferStats_->setText(tr("Verified in %1 ms  ·  %2 KiB/s").arg(elapsed).arg(speed, 0, 'f', 1));
+            transferStats_->show();
         }
         const auto message = !verified ? tr("Transfer failed: %1").arg(detail)
             : delivered ? tr("Message verified by the receiving station.") : detail;
@@ -1741,6 +1763,7 @@ void Station::sendMessage()
 void Station::transmit(const QString& host, quint16 port, const QByteArray& archive)
 {
     transferStats_->clear();
+    transferStats_->hide();
     sentBytes_ = archive.size();
     transferTime_.start();
     sending_ = true;
@@ -1866,6 +1889,7 @@ void Station::reset()
     receivedMeta_->setText(tr("No verified archive received."));
     transferOutcome_->setText(tr("Waiting for a transfer."));
     transferStats_->clear();
+    transferStats_->hide();
     for (auto* bar : {tx_, rx_}) {
         bar->setRange(0, 1);
         bar->setValue(0);

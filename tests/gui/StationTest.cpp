@@ -33,6 +33,7 @@
 #include <QSettings>
 #include <QScopeGuard>
 #include <QScrollBar>
+#include <QScrollArea>
 #include <QSlider>
 #include <QSpinBox>
 #include <QSplitter>
@@ -317,6 +318,35 @@ private slots:
             QVERIFY(table->columnWidth(4) > table->columnWidth(0));
             capturePopup(table, QStringLiteral("frequency-%1").arg(width));
         }
+    }
+    void networkFitsWithLog()
+    {
+        MainWindow window;
+        window.resize(1500, 910);
+        window.show();
+        window.findChild<QPushButton*>("nav4")->click();
+        window.findChild<QPushButton*>("toggleLog")->setChecked(true);
+        auto* columns = window.findChild<QSplitter*>("networkColumns");
+        QVERIFY(columns);
+        auto* scroll = window.findChild<QStackedWidget*>()->widget(4)->findChild<QScrollArea*>();
+        QVERIFY(scroll);
+        auto* activity = window.findChild<QSplitter*>("activityPanels");
+        for (auto size : {QSize(1500, 910), QSize(1280, 720)}) {
+            window.resize(size);
+            activity->setSizes({1, size.width() == 1500 ? 170 : 112});
+            settledHeight(columns);
+            QCOMPARE(scroll->verticalScrollBar()->maximum(), 0);
+            QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+            capturePopup(&window, QStringLiteral("net-%1").arg(size.width()));
+        }
+        auto* conversation = window.findChild<QTextEdit*>("conversation");
+        auto* preview = window.findChild<QPlainTextEdit*>("receivedBits");
+        const auto lines = QStringLiteral("01000001\n").repeated(100);
+        conversation->setPlainText(lines);
+        preview->setPlainText(lines);
+        QTRY_VERIFY(conversation->verticalScrollBar()->isVisible());
+        QTRY_VERIFY(preview->verticalScrollBar()->isVisible());
+        QCOMPARE(scroll->verticalScrollBar()->maximum(), 0);
     }
     void renderStudio();
     void languageSelection();
