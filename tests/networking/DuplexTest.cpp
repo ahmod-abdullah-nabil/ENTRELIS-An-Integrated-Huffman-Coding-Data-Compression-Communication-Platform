@@ -4,6 +4,8 @@
 
 #include <QFile>
 #include <QHostAddress>
+#include <QNetworkProxy>
+#include <QScopeGuard>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -18,6 +20,98 @@ class DuplexTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void directConnectionAndProbe()
+    {
+        const auto original = QNetworkProxy::applicationProxy();
+        const auto restore = qScopeGuard([original] { QNetworkProxy::setApplicationProxy(original); });
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpCachingProxy, "127.0.0.1", 1));
+        const auto lan = qEnvironmentVariable("ENTRELIS_TEST_LOCAL_IPV4");
+        const auto host = lan.isEmpty() ? QStringLiteral("127.0.0.1") : lan;
+        ArchiveLink sender, receiver;
+        QSignalSpy tested(&sender, &ArchiveLink::tested);
+        QSignalSpy sent(&sender, &ArchiveLink::sent);
+        QSignalSpy arrived(&receiver, &ArchiveLink::archiveArrived);
+        QSignalSpy received(&receiver, &ArchiveLink::message);
+        QVERIFY(!receiver.listen(QHostAddress("192.0.2.42"), 0));
+        QVERIFY(received.last().first().toString().contains("this computer"));
+        if (lan.isEmpty()) {
+            QVERIFY(receiver.listen(QHostAddress::LocalHost, 0));
+        } else {
+            QVERIFY(ArchiveLink::lanAddresses().contains(lan));
+            QVERIFY(receiver.listen(QHostAddress::AnyIPv4, 5000));
+            QCOMPARE(receiver.port(), 5000);
+        }
+        sender.testPeer("0.0.0.0", receiver.port());
+        QCOMPARE(tested.size(), 1);
+        QVERIFY(!tested.last().first().toBool());
+        sender.testPeer(lan.isEmpty() ? QStringLiteral("localhost") : host, receiver.port());
+        QTRY_COMPARE(tested.size(), 2);
+        QVERIFY(tested.last().first().toBool());
+        QVERIFY(arrived.isEmpty() && sent.isEmpty());
+        const auto archive = station::archivePreview(*station::sampleReport());
+        for (bool legacy : {false, true}) {
+            sender.send(host, receiver.port(), archive, legacy);
+            QTRY_COMPARE(arrived.size(), 1);
+            const auto event = arrived.takeFirst();
+            QCOMPARE(station::verifyReceived(event.at(1).toByteArray()).preview, station::sampleText());
+            receiver.acknowledge(event.first().toULongLong(), true);
+            QTRY_COMPARE(sent.size(), 1);
+            QVERIFY(sent.takeFirst().first().toBool());
+        }
+        const auto port = receiver.port();
+        receiver.stop();
+        sender.testPeer(host, port);
+        QTRY_COMPARE_WITH_TIMEOUT(tested.size(), 3, 9000);
+        QVERIFY(!tested.last().first().toBool());
+    }
+
+    void incompatiblePeerGetsNoArchive()
+    {
+        QTcpServer other;
+        QVERIFY(other.listen(QHostAddress::LocalHost));
+        ArchiveLink sender;
+        QSignalSpy sent(&sender, &ArchiveLink::sent);
+        sender.send("127.0.0.1", other.serverPort(), station::archivePreview(*station::sampleReport()));
+        QTRY_VERIFY(other.hasPendingConnections());
+        auto* socket = other.nextPendingConnection();
+        QTRY_COMPARE(socket->bytesAvailable(), 8);
+        QCOMPARE(socket->readAll(), QByteArray("ETQ1SEND"));
+        socket->write("HTTP/1.1 400 Bad Request");
+        QTRY_COMPARE(sent.size(), 1);
+        QVERIFY(!sent.first().first().toBool());
+        QVERIFY(sent.first().at(1).toString().contains("incompatible"));
+        QCOMPARE(socket->bytesAvailable(), 0);
+    }
+
+    void unresponsiveServiceTimesOut()
+    {
+        QTcpServer silent;
+        QVERIFY(silent.listen(QHostAddress::LocalHost));
+        ArchiveLink sender;
+        QSignalSpy tested(&sender, &ArchiveLink::tested);
+        sender.testPeer("127.0.0.1", silent.serverPort());
+        QTRY_VERIFY(silent.hasPendingConnections());
+        QTRY_COMPARE_WITH_TIMEOUT(tested.size(), 1, 10000);
+        QVERIFY(!tested.first().first().toBool());
+        QVERIFY(tested.first().at(1).toString().contains("handshake timed out"));
+    }
+
+    void corruptArchiveIsNotConfirmed()
+    {
+        ArchiveLink sender, receiver;
+        QVERIFY(receiver.listen(QHostAddress::LocalHost, 0));
+        QSignalSpy arrived(&receiver, &ArchiveLink::archiveArrived);
+        QSignalSpy sent(&sender, &ArchiveLink::sent);
+        auto archive = station::archivePreview(*station::sampleReport());
+        archive[24] ^= 1; // Stored CRC32
+        sender.send("127.0.0.1", receiver.port(), archive);
+        QTRY_COMPARE(arrived.size(), 1);
+        QVERIFY_EXCEPTION_THROWN(station::verifyReceived(arrived.first().at(1).toByteArray()), std::exception);
+        receiver.acknowledge(arrived.first().first().toULongLong(), false);
+        QTRY_COMPARE(sent.size(), 1);
+        QVERIFY(!sent.first().first().toBool());
+    }
+
     void simultaneousTransfers_data()
     {
         QTest::addColumn<QString>("password");
@@ -168,6 +262,9 @@ private slots:
         sender.send("127.0.0.1", eavesdropper.serverPort(), archive);
         QTRY_VERIFY(eavesdropper.hasPendingConnections());
         auto* tap = eavesdropper.nextPendingConnection();
+        QTRY_COMPARE(tap->bytesAvailable(), 8);
+        QCOMPARE(tap->readAll(), QByteArray("ETQ1SEND"));
+        tap->write("ETR1ETS2");
         QTRY_COMPARE(tap->bytesAvailable(), 24);
         const auto header = tap->readAll();
         QVERIFY(header.startsWith("ETS2"));

@@ -74,9 +74,21 @@ Send in both directions on one computer
 5. On receipt, use Inspect, Save .huf, Save decoded or Save .bin. The next
    received archive replaces the previous one.
 
+Send between two computers
+--------------------------
+1. In Network Center, use the LAN menu to select each computer's own
+   IPv4 address. Start listening on both. Both can use port 5000.
+2. Enter the other computer's IP and bound port in the peer fields.
+   Use 0.0.0.0 only for listening on all local IPv4 adapters.
+3. Choose Test peer on both computers. This checks connectivity and
+   encryption mode. Send a message to verify the password and delivery.
+4. If the test times out, check the route, firewall and Wi-Fi isolation.
+   ENTRELIS connects directly without using the system proxy.
+
 To encrypt transfers, enter the same long password in both windows.
 Without a password, use trusted networks only.
-Both stations need this version. Older ones cannot read new archives.
+Update both stations for Test peer. Use Older peer only when sending
+to an earlier ENTRELIS receiver that supports the same archive format.
 The network limit is 16 MiB per archive. Desktop recovery is limited to
 256 MiB per file. Save to a filesystem with hard links, such as NTFS.
 For an existing file, check the path and choose Replace or Cancel.

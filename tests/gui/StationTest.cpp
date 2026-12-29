@@ -27,6 +27,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPlainTextEdit>
+#include <QProgressBar>
 #include <QPointer>
 #include <QPushButton>
 #include <QSettings>
@@ -145,7 +146,12 @@ int settledHeight(QWidget* widget)
 // Start both listeners on free ports and point each station at the other.
 void connectStations(MainWindow& first, MainWindow& second)
 {
+    const auto lan = qEnvironmentVariable("ENTRELIS_TEST_LOCAL_IPV4");
     for (auto* window : {&first, &second}) {
+        if (!lan.isEmpty()) {
+            window->findChild<QLineEdit*>("listenAddress")->setText(lan);
+            window->findChild<QLineEdit*>("peerAddress")->setText(lan);
+        }
         window->findChild<QSpinBox*>("listenPort")->setValue(0);
         window->findChild<QPushButton*>("listenForArchive")->click();
     }
@@ -1227,12 +1233,21 @@ void StationTest::exchangesEnglishFilesInBothDirections()
     prepare(north, letter, "north.huf");
     prepare(south, chapter, "south.huf");
     connectStations(north, south);
+    for (auto* station : {&north, &south}) {
+        station->findChild<QPushButton*>("testPeer")->click();
+        QTRY_VERIFY(station->findChild<QLabel*>("transferOutcome")->text().contains("reachable"));
+        QCOMPARE(station->findChild<QLabel*>("verifiedSends")->text(), QStringLiteral("0"));
+    }
     // Start both sends before processing either station's completion events.
     north.findChild<QPushButton*>("sendArchive")->click();
     south.findChild<QPushButton*>("sendArchive")->click();
     const auto checkReceipt = [&](MainWindow& station, const QString& original, const QString& name) {
         QTRY_COMPARE(station.findChild<QLabel*>("verifiedSends")->text(), QStringLiteral("1"));
         QTRY_COMPARE(station.findChild<QLabel*>("verifiedReceipts")->text(), QStringLiteral("1"));
+        const auto* written = station.findChild<QProgressBar*>("archiveWritten");
+        const auto* received = station.findChild<QProgressBar*>("archiveReceived");
+        QCOMPARE(written->value(), QFileInfo(folder.filePath(&station == &north ? "north.huf" : "south.huf")).size());
+        QCOMPARE(received->value(), QFileInfo(folder.filePath(&station == &north ? "south.huf" : "north.huf")).size());
         const auto output = folder.filePath(name);
         auto* save = station.findChild<QPushButton*>("decodeReceived");
         QTRY_VERIFY(save->isEnabled());

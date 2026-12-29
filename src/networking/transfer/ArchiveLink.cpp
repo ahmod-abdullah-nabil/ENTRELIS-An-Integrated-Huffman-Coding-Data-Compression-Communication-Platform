@@ -1,6 +1,8 @@
 #include "ArchiveLink.hpp"
 
 #include <QHostAddress>
+#include <QNetworkInterface>
+#include <QNetworkProxy>
 #include <QPointer>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -16,6 +18,7 @@ namespace {
 constexpr qsizetype headerSize = 8;
 constexpr qsizetype saltSize = 16;
 constexpr qint64 minArchiveBytes = 32;
+constexpr int connectMs = 7000;
 constexpr int timeoutMs = 30000;
 constexpr char accepted = '\x01';
 constexpr char rejected = '\x00';
@@ -46,10 +49,33 @@ QFuture<std::optional<SealedFrame>> runCipher(const QString& password, const QBy
 }
 }
 
+QStringList ArchiveLink::lanAddresses()
+{
+    QStringList preferred, other;
+    for (const auto& adapter : QNetworkInterface::allInterfaces()) {
+        if (!adapter.flags().testFlag(QNetworkInterface::IsRunning) ||
+            adapter.flags().testFlag(QNetworkInterface::IsLoopBack)) { continue; }
+        const auto name = adapter.humanReadableName();
+        const bool physical = adapter.type() == QNetworkInterface::Wifi ||
+            (adapter.type() == QNetworkInterface::Ethernet && !name.startsWith("vEthernet")
+             && !name.contains("VMware") && !name.contains("Virtual"));
+        for (const auto& entry : adapter.addressEntries()) {
+            const auto ip = entry.ip();
+            if (ip.protocol() == QAbstractSocket::IPv4Protocol && !ip.isLinkLocal() && !ip.isLoopback()) {
+                (physical ? preferred : other).append(ip.toString());
+            }
+        }
+    }
+    preferred.append(other);
+    preferred.removeDuplicates();
+    return preferred;
+}
+
 ArchiveLink::ArchiveLink(QObject* parent)
     : QObject(parent), server_(new QTcpServer(this)), receiveTimeout_(new QTimer(this)), sendTimeout_(new QTimer(this))
 {
-    server_->setMaxPendingConnections(1);
+    server_->setProxy(QNetworkProxy::NoProxy);
+    server_->setMaxPendingConnections(4);
     for (auto* timer : {receiveTimeout_, sendTimeout_}) {
         timer->setSingleShot(true);
         timer->setInterval(timeoutMs);
@@ -60,13 +86,30 @@ ArchiveLink::ArchiveLink(QObject* parent)
         emit message(tr("Incoming transfer timed out."));
         closeIncoming();
     });
-    connect(sendTimeout_, &QTimer::timeout, this, [this] { finishSend(false, tr("Peer timed out.")); });
+    connect(sendTimeout_, &QTimer::timeout, this, [this] {
+        if (!outgoing_) { return; }
+        if (outgoing_->state() != QAbstractSocket::ConnectedState) {
+            finishSend(false, tr("Connection timed out. Check the route, firewall and Wi-Fi client isolation."));
+        } else if (negotiating_) {
+            finishSend(false, tr("TCP connected but the ENTRELIS handshake timed out. Check the service and version."));
+        } else {
+            finishSend(false, tr("Transfer timed out before peer verification. Delivery is unconfirmed."));
+        }
+    });
 }
 
 bool ArchiveLink::listen(const QHostAddress& address, quint16 port)
 {
+    if (address.isNull() || address.isMulticast() || address == QHostAddress::Broadcast ||
+        (!address.isLoopback() && address != QHostAddress::AnyIPv4 && address != QHostAddress::AnyIPv6 &&
+         address != QHostAddress::Any && !QNetworkInterface::allAddresses().contains(address))) {
+        emit message(tr("Listen address must belong to this computer. Use LAN or 0.0.0.0. Enter the other IP under Peer address."));
+        return false;
+    }
     if (server_->listen(address, port)) { return true; }
-    emit message(tr("Listening failed: %1").arg(server_->errorString()));
+    emit message(server_->serverError() == QAbstractSocket::AddressInUseError
+        ? tr("Port %1 is already in use. Choose a free port and update the other station.").arg(port)
+        : tr("Listening failed on %1:%2: %3").arg(address.toString()).arg(port).arg(server_->errorString()));
     return false;
 }
 
@@ -85,8 +128,9 @@ void ArchiveLink::acceptPeer()
     while (server_->hasPendingConnections()) {
         auto* peer = server_->nextPendingConnection();
         if (incoming_) {
-            peer->abort();
-            peer->deleteLater();
+            connect(peer, &QTcpSocket::disconnected, peer, &QObject::deleteLater);
+            peer->write("BUSY");
+            peer->disconnectFromHost();
             continue;
         }
         incoming_ = peer;
@@ -110,11 +154,30 @@ bool ArchiveLink::readHeader()
         return frame_.size() >= size;
     };
     if (!fill(headerSize)) { return false; }
+    if (!negotiatedIncoming_ && (frame_ == "ETQ1TEST" || frame_ == "ETQ1SEND")) {
+        const bool test = frame_.endsWith("TEST");
+        frame_.clear();
+        negotiatedIncoming_ = true;
+        incoming_->write(incomingPassword_.isEmpty() ? "ETR1ETS1" : "ETR1ETS2");
+        if (test) {
+            auto* probe = std::exchange(incoming_, nullptr);
+            probe->disconnect(this);
+            closeIncoming();
+            connect(probe, &QTcpSocket::disconnected, probe, &QObject::deleteLater);
+            probe->disconnectFromHost();
+            return false;
+        }
+        if (!fill(headerSize)) { return false; }
+    }
     const bool encrypted = frame_.startsWith(encryptedMagic);
     const auto overhead = encrypted ? SessionCipher::overhead : 0;
     const qint64 size = qFromBigEndian<quint32>(frame_.constData() + 4);
-    if ((!encrypted && !frame_.startsWith(plainMagic)) || size < minArchiveBytes + overhead || size > maxArchiveBytes + overhead) {
-        refuse(tr("Rejected unsupported transfer header or archive size."));
+    if (!encrypted && !frame_.startsWith(plainMagic)) {
+        refuse(tr("Protocol mismatch. Expected an ENTRELIS TCP archive."));
+        return false;
+    }
+    if (size < minArchiveBytes + overhead || size > maxArchiveBytes + overhead) {
+        refuse(tr("Invalid frame length. Expected a 32-byte to 16 MiB archive."));
         return false;
     }
     if (encrypted == incomingPassword_.isEmpty()) {
@@ -154,7 +217,10 @@ void ArchiveLink::readPeer()
     }
     frame_.append(incoming_->readAll());
     const auto total = expected_ - (incomingSalt_.isEmpty() ? 0 : SessionCipher::overhead);
-    emit progress(true, std::min<qint64>(frame_.size(), total), total);
+    // Account for all sealed-frame overhead before crediting archive bytes.
+    const auto received = frame_.size() == expected_ ? total :
+        std::max<qint64>(0, frame_.size() - (expected_ - total));
+    emit progress(true, received, total);
     if (frame_.size() == expected_) {
         awaitingVerification_ = true;
         if (incomingSalt_.isEmpty()) { emit archiveArrived(ticket_, frame_); }
@@ -212,57 +278,136 @@ void ArchiveLink::closeIncoming()
     }
     frame_.clear();
     expected_ = 0;
+    negotiatedIncoming_ = false;
     awaitingVerification_ = false;
     incomingPassword_.clear();
     incomingSalt_.clear();
     incomingCipher_.reset();
 }
 
-void ArchiveLink::send(const QString& host, quint16 port, QByteArray archive)
+void ArchiveLink::testPeer(const QString& host, quint16 port)
+{
+    startOutgoing(host, port, {}, true, false);
+}
+
+void ArchiveLink::send(const QString& host, quint16 port, QByteArray archive, bool legacy)
+{
+    startOutgoing(host, port, std::move(archive), false, legacy);
+}
+
+void ArchiveLink::startOutgoing(const QString& host, quint16 port, QByteArray archive, bool test, bool legacy)
 {
     if (outgoing_) { emit message(tr("An outgoing transfer is already active.")); return; }
-    if (host.trimmed().isEmpty() || port == 0 || archive.size() < minArchiveBytes || archive.size() > maxArchiveBytes) {
-        emit sent(false, tr("Set a peer address and port, and choose a supported archive (up to 16 MiB)."));
+    const auto name = host.trimmed();
+    const bool localhost = name.compare("localhost", Qt::CaseInsensitive) == 0;
+    const QHostAddress ip = localhost ? QHostAddress(QHostAddress::LocalHost) : QHostAddress(name);
+    auto* peer = new QTcpSocket(this);
+    peer->setProxy(QNetworkProxy::NoProxy);
+    outgoing_ = peer;
+    testing_ = test;
+    negotiating_ = !legacy;
+    destination_ = tr("%1:%2").arg(name).arg(port);
+    if (ip.isNull() || ip.isMulticast() || ip == QHostAddress::Broadcast ||
+        ip == QHostAddress::AnyIPv4 || ip == QHostAddress::AnyIPv6 || !port ||
+        (ip.protocol() == QAbstractSocket::IPv4Protocol && !localhost && name != ip.toString())) {
+        finishSend(false, tr("Enter the peer's IP address and listening port. 0.0.0.0 is for listening only."));
         return;
     }
-    auto* peer = new QTcpSocket(this);
-    outgoing_ = peer;
+    if (server_->isListening() && port == server_->serverPort() &&
+        (server_->serverAddress() == ip || (server_->serverAddress() == QHostAddress::AnyIPv4 &&
+         (ip.isLoopback() || QNetworkInterface::allAddresses().contains(ip))))) {
+        finishSend(false, tr("This is your own listener. Enter the other station's IP and port."));
+        return;
+    }
+    if (!test && (archive.size() < minArchiveBytes || archive.size() > maxArchiveBytes)) {
+        finishSend(false, tr("Choose a supported archive (32 bytes to 16 MiB)."));
+        return;
+    }
     outgoingPassword_ = password_;
     outgoingSalt_ = password_.isEmpty() ? QByteArray{} : SessionCipher::randomBytes(saltSize);
     archive_ = std::move(archive);
     peer->setReadBufferSize(64);
+    pendingHeader_ = legacy ? 0 : headerSize;
     connect(peer, &QTcpSocket::connected, this, [this, peer] {
-        const bool encrypted = !outgoingSalt_.isEmpty();
-        QByteArray header(encrypted ? encryptedMagic : plainMagic);
-        header.resize(headerSize);
-        qToBigEndian(static_cast<quint32>(archive_.size() + (encrypted ? SessionCipher::overhead : 0)), header.data() + 4);
-        header += outgoingSalt_;
-        // An encrypted archive waits for the salt that makes this session's key unique.
-        if (peer->write(header) != header.size() || (!encrypted && peer->write(archive_) != archive_.size())) {
+        if (!negotiating_) { writeFrame(); return; }
+        sendTimeout_->start(connectMs);
+        if (peer->write(testing_ ? "ETQ1TEST" : "ETQ1SEND") != headerSize) {
             finishSend(false, peer->errorString());
         }
     });
     connect(peer, &QTcpSocket::bytesWritten, this, [this, size = qint64(archive_.size()),
-            written = -qint64(headerSize + outgoingSalt_.size())](qint64 count) mutable {
-        written += count;
-        emit progress(false, std::clamp<qint64>(written, 0, size), size);
+            written = qint64(0)](qint64 count) mutable {
+        const auto control = std::min(count, pendingHeader_);
+        pendingHeader_ -= control;
+        written += count - control;
+        if (written && !testing_) { emit progress(false, std::min(written, size), size); }
     });
     connect(peer, &QTcpSocket::readyRead, this, &ArchiveLink::readResponse);
     connect(peer, &QTcpSocket::disconnected, this, [this] {
+        if (negotiating_) {
+            finishSend(false, tr("No ENTRELIS handshake. Check the port or update the other station."));
+            return;
+        }
         finishSend(false, outgoingSalt_.isEmpty()
-            ? tr("Peer disconnected without verification. If it uses a password, enter the same one here.")
+            ? tr("Peer disconnected before verification. Delivery is unconfirmed.")
             : tr("Peer refused the encrypted transfer. Check that both stations use the same password."));
     });
     connect(peer, &QTcpSocket::errorOccurred, this, [this, peer](QAbstractSocket::SocketError error) {
-        if (error != QAbstractSocket::RemoteHostClosedError) { finishSend(false, peer->errorString()); }
+        switch (error) {
+        case QAbstractSocket::RemoteHostClosedError: return;
+        case QAbstractSocket::ConnectionRefusedError:
+            finishSend(false, tr("Connection refused. Check Start listening, the bound address and peer port.")); return;
+        case QAbstractSocket::NetworkError:
+            finishSend(false, tr("Network error. Check the route and active adapter. %1").arg(peer->errorString())); return;
+        case QAbstractSocket::SocketAccessError:
+            finishSend(false, tr("Access denied. Check firewall and application permissions.")); return;
+        default: finishSend(false, peer->errorString());
+        }
     });
-    sendTimeout_->start();
-    peer->connectToHost(host.trimmed(), port);
+    sendTimeout_->start(connectMs);
+    peer->connectToHost(ip, port);
+}
+
+void ArchiveLink::writeFrame()
+{
+    sendTimeout_->start(timeoutMs);
+    const bool encrypted = !outgoingSalt_.isEmpty();
+    QByteArray header(encrypted ? encryptedMagic : plainMagic);
+    header.resize(headerSize);
+    qToBigEndian(static_cast<quint32>(archive_.size() + (encrypted ? SessionCipher::overhead : 0)), header.data() + 4);
+    header += outgoingSalt_;
+    pendingHeader_ += header.size() + (encrypted ? SessionCipher::overhead : 0);
+    if (outgoing_->write(header) != header.size() || (!encrypted && outgoing_->write(archive_) != archive_.size())) {
+        finishSend(false, outgoing_->errorString());
+    }
 }
 
 void ArchiveLink::readResponse()
 {
     if (!outgoing_) { return; }
+    if (negotiating_) {
+        const auto reply = outgoing_->peek(headerSize);
+        if (reply.startsWith("BUSY")) { finishSend(false, tr("Peer is busy receiving another transfer.")); return; }
+        if (reply.size() < headerSize && (QByteArray("ETR1ETS1").startsWith(reply) ||
+            QByteArray("ETR1ETS2").startsWith(reply) || QByteArray("BUSY").startsWith(reply))) { return; }
+        if ((reply != "ETR1ETS1" && reply != "ETR1ETS2") || outgoing_->bytesAvailable() != headerSize) {
+            finishSend(false, tr("TCP connected, but the service is incompatible. Check the port or update ENTRELIS."));
+            return;
+        }
+        outgoing_->read(headerSize);
+        if (reply.endsWith("2") != !outgoingPassword_.isEmpty()) {
+            finishSend(false, tr("Encryption settings differ. Set the same password on both stations or clear both."));
+            return;
+        }
+        if (testing_) {
+            finishSend(true, outgoingPassword_.isEmpty() ? tr("ENTRELIS reachable. Plain TCP ready.")
+                : tr("ENTRELIS reachable. Encrypted mode ready. Password checked during transfer."));
+            return;
+        }
+        negotiating_ = false;
+        writeFrame();
+        return;
+    }
     const bool encrypted = !outgoingSalt_.isEmpty();
     if (encrypted && !sealing_) {
         // A refusal is shorter than a salt. The disconnection that follows reports it.
@@ -277,7 +422,7 @@ void ArchiveLink::readResponse()
     if (response.size() == 1 && response.front() == accepted && outgoing_->bytesToWrite() == 0) {
         finishSend(true, tr("Archive verified by the receiving station."));
     } else {
-        finishSend(false, tr("Peer rejected the archive or returned an invalid response."));
+        finishSend(false, tr("Verification failed. Peer rejected the archive or returned an invalid response."));
     }
 }
 
@@ -308,7 +453,9 @@ void ArchiveLink::finishSend(bool verified, const QString& detail)
     peer->disconnect(this);
     peer->abort();
     peer->deleteLater();
-    emit sent(verified, detail);
+    const auto result = destination_ + QStringLiteral("  ·  ") + detail;
+    if (std::exchange(testing_, false)) { emit tested(verified, result); }
+    else { emit sent(verified, result); }
 }
 
 } // namespace entrelis::networking

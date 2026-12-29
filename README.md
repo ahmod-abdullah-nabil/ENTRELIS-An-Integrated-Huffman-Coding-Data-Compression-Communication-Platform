@@ -230,7 +230,9 @@ Open two windows on the same computer. In **Network Center**, enter the followin
 
 **Encrypt transfers.** Enter the same **Shared password** on both stations. Messages and archives are then protected with AES-256-GCM, and each station refuses transfers without the right password. Use a long password. Encryption requires Windows.
 
-To use two computers, bind each listener to its local LAN address and enter the other computer’s address as the peer. The listener starts off. Without a password, traffic is unencrypted and the sender is not authenticated, so use a trusted network.
+**Two computers.** On each PC, open the **LAN** menu and choose its own active IPv4 address. Click **Start listening** on each. Both PCs can use port 5000. Enter the other PC’s address and bound port in the peer fields. Run **Test peer** in both directions before sending. This checks ENTRELIS and the encryption mode. An actual transfer checks the password and archive integrity.
+
+Keep **Older peer** off unless sending to an earlier ENTRELIS version without the handshake. Update both PCs for diagnostics. A timeout can indicate an offline peer, missing route, firewall policy or wireless client isolation. See the [protocol and diagnostics](docs/network-protocol.md). Without a password, traffic is unencrypted and the sender is not authenticated, so use a trusted network.
 
 ## Limits and common issues
 

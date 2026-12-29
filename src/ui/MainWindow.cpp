@@ -331,6 +331,9 @@ private:
     QSpinBox* peerPort_{};
     QSpinBox* listenPort_{};
     QPushButton* listen_{};
+    QPushButton* testPeer_{};
+    QPushButton* localAddress_{};
+    QCheckBox* legacyPeer_{};
     QPushButton* decodeReceived_{};
     QPushButton* binaryReceived_{};
     QPushButton* saveIncoming_{};
@@ -959,6 +962,8 @@ void Station::buildTransfer(QWidget* page)
         return box;
     };
     bind_ = new QLineEdit(QStringLiteral("127.0.0.1"));
+    bind_->setObjectName("listenAddress");
+    bind_->setToolTip(tr("127.0.0.1 is local only. Select a LAN address or use 0.0.0.0 for all IPv4 adapters."));
     bind_->setAccessibleName(tr("Listen address"));
     field(0, tr("LISTEN ADDRESS"), bind_, 2);
     listenPort_ = port("listenPort", tr("Listen port (zero chooses an available port)"), 0, 5000);
@@ -972,6 +977,8 @@ void Station::buildTransfer(QWidget* page)
     const bool remember = preferences::rememberPeer();
     peer_ = new QLineEdit(remember ? preferences::peerAddress() : preferences::peerAddress.fallback);
     peer_->setObjectName("peerAddress");
+    peer_->setMaxLength(64);
+    bind_->setMaxLength(64);
     peer_->setAccessibleName(tr("Peer address"));
     field(5, tr("PEER ADDRESS"), peer_, 2);
     peerPort_ = port("peerPort", tr("Peer port"), 1, remember ? preferences::peerPort() : preferences::peerPort.fallback);
@@ -986,6 +993,61 @@ void Station::buildTransfer(QWidget* page)
         ? tr("Enter the same password on both stations to encrypt transfers. It is never saved.")
         : tr("Encrypted transfers are only available on Windows."));
     field(7, tr("SHARED PASSWORD"), password_, 2);
+
+    auto* tools = new QHBoxLayout;
+    connection->addLayout(tools);
+    localAddress_ = new QPushButton;
+    localAddress_->setObjectName("localAddress");
+    auto* addresses = new QMenu(localAddress_);
+    localAddress_->setMenu(addresses);
+    const auto refreshAddresses = [this, addresses] {
+        const auto ips = ArchiveLink::lanAddresses();
+        localAddress_->setText(ips.isEmpty() ? tr("No LAN IPv4") : tr("LAN: %1").arg(ips.front()));
+        addresses->clear();
+        const auto add = [this, addresses](const QString& title, const QString& ip) {
+            addresses->addAction(title, this, [this, ip] { bind_->setText(ip); });
+        };
+        for (const auto& ip : ips) { add(ip, ip); }
+        add(tr("All IPv4 adapters (0.0.0.0)"), "0.0.0.0");
+        add(tr("This computer only (127.0.0.1)"), "127.0.0.1");
+    };
+    refreshAddresses();
+    connect(addresses, &QMenu::aboutToShow, this, refreshAddresses);
+    connect(pages_, &QStackedWidget::currentChanged, this, [refreshAddresses](int index) {
+        if (index == 4) { refreshAddresses(); }
+    });
+    tools->addWidget(localAddress_);
+    auto* hint = label({}, "small");
+    const auto explain = [this, hint] {
+        const auto ip = QHostAddress(bind_->text().trimmed());
+        hint->setText(ip.isLoopback() ? tr("Local only. Select LAN to receive from another PC.")
+            : tr("Peer address = other PC. Start listening on both PCs."));
+    };
+    explain();
+    connect(bind_, &QLineEdit::textChanged, this, explain);
+    hint->setWordWrap(true);
+    tools->addWidget(hint, 1);
+    legacyPeer_ = new QCheckBox(tr("Older peer"));
+    legacyPeer_->setObjectName("legacyPeer");
+    legacyPeer_->setToolTip(tr("Only for older ENTRELIS receivers. Skips the preflight handshake when sending."));
+    tools->addWidget(legacyPeer_);
+    testPeer_ = new QPushButton(tr("Test peer"));
+    testPeer_->setObjectName("testPeer");
+    tools->addWidget(testPeer_);
+    connect(testPeer_, &QPushButton::clicked, this, [this] {
+        sending_ = true;
+        transferOutcome_->setText(tr("Checking the peer's ENTRELIS protocol..."));
+        update();
+        link_->testPeer(peer_->text(), static_cast<quint16>(peerPort_->value()));
+    });
+    connect(link_, &ArchiveLink::tested, this, [this](bool ok, const QString& result) {
+        sending_ = false;
+        transferOutcome_->setText(result);
+        setErrorState(status_, !ok);
+        status_->setText(result);
+        log(result, true);
+        update();
+    });
     connect(password_, &QLineEdit::textChanged, this, [this](const QString& password) {
         link_->setPassword(password);
         updateSecurity();
@@ -1041,9 +1103,12 @@ void Station::buildTransfer(QWidget* page)
     };
     tx_ = progress(*channel, tr("ARCHIVE BYTES WRITTEN"));
     rx_ = progress(*channel, tr("ARCHIVE BYTES RECEIVED"));
+    tx_->setObjectName("archiveWritten");
+    rx_->setObjectName("archiveReceived");
     rx_->setProperty("incoming", true);
     transferOutcome_ = label(tr("Waiting for a transfer."));
     transferOutcome_->setObjectName("transferOutcome");
+    transferOutcome_->setTextFormat(Qt::PlainText);
     transferOutcome_->setWordWrap(true);
     channel->addWidget(transferOutcome_);
     transferStats_ = label({});
@@ -1080,16 +1145,19 @@ void Station::buildTransfer(QWidget* page)
     connect(listen_, &QPushButton::clicked, this, [this] {
         if (link_->port()) {
             link_->stop();
-            log(tr("Listener stopped."), true);
+            transferOutcome_->setText(tr("Listener stopped."));
+            log(transferOutcome_->text(), true);
         } else {
             const QHostAddress address(bind_->text().trimmed());
-            if (address.isNull()) {
+            if (address.isNull() || (address.protocol() == QAbstractSocket::IPv4Protocol &&
+                address.toString() != bind_->text().trimmed())) {
                 transferOutcome_->setText(tr("Enter a valid local IP address to listen."));
                 log(transferOutcome_->text(), true);
                 return;
             }
             if (link_->listen(address, static_cast<quint16>(listenPort_->value()))) {
-                log(tr("Listening on %1, port %2.").arg(address.toString()).arg(link_->port()), true);
+                transferOutcome_->setText(tr("Listening on %1, port %2.").arg(address.toString()).arg(link_->port()));
+                log(transferOutcome_->text(), true);
             }
         }
         update();
@@ -1227,6 +1295,12 @@ void Station::update()
     updateEndpoints();
     listen_->setText(listening ? tr("Stop listening") : tr("Start listening"));
     port_->setText(listening ? QString::number(link_->port()) : dash);
+    testPeer_->setEnabled(idle);
+    peer_->setEnabled(idle);
+    peerPort_->setEnabled(idle);
+    legacyPeer_->setEnabled(idle);
+    password_->setEnabled(idle && !receiving_ && SessionCipher::available());
+    localAddress_->setEnabled(!listening);
     listen_->setEnabled(!receiving_);
     bind_->setEnabled(!listening);
     listenPort_->setEnabled(!listening);
@@ -1589,6 +1663,7 @@ void Station::transmit(const QString& host, quint16 port, const QByteArray& arch
     transferTime_.start();
     sending_ = true;
     studio_->progress(false, 0, archive.size());
+    tx_->setFormat(QStringLiteral("%v / %m B"));
     tx_->setRange(0, int(archive.size()));
     tx_->setValue(0);
     const auto activity = tr("Sending %1 B to %2:%3...").arg(archive.size()).arg(host).arg(port);
@@ -1596,7 +1671,7 @@ void Station::transmit(const QString& host, quint16 port, const QByteArray& arch
     setErrorState(status_, false);
     status_->setText(activity);
     log(activity, true);
-    link_->send(host, port, archive);
+    link_->send(host, port, archive, legacyPeer_->isChecked());
 }
 
 void Station::addMessage(const QString& sender, const QString& text, const format::CompressionReport& report)

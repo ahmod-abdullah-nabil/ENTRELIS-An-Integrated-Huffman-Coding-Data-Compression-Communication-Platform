@@ -4,6 +4,16 @@ Each TCP connection carries one complete `.huf` archive in one direction. A type
 
 The transport treats archives as opaque bytes. All frame sizes are 32-bit unsigned big-endian integers. An archive may be 32 bytes to 16 MiB.
 
+## Direct connection and capability check
+
+Both the listener and outgoing sockets explicitly bypass proxies. In Network Center, select the local IPv4 address from the LAN menu. The first suggestion favors active Wi-Fi and Ethernet interfaces. The peer address is the other machine's IP literal or localhost. A wildcard bind such as 0.0.0.0 listens on every IPv4 adapter and cannot serve as a destination.
+
+Before an archive or message, an updated sender writes the eight ASCII bytes `ETQ1SEND`. The receiver replies `ETR1ETS1` for plain mode or `ETR1ETS2` for password mode. Only a matching mode permits the following frame on this same connection. An occupied receiver may return `BUSY`. Test peer sends `ETQ1TEST` instead and ends after the reply without a payload or delivery count. This checks reachability and mode only. The exchange is unauthenticated. A successful encrypted transfer still requires the password and a valid sealed acknowledgement.
+
+The connection and capability check each have a seven-second deadline. A refusal suggests a closed or rejected endpoint. A timeout alone cannot distinguish filtering, routing, client isolation or an offline PC. No system proxy, firewall or network settings are changed.
+
+Older peer explicitly skips the new exchange for sends to an older ENTRELIS listener. No failed check automatically falls back to another mode. The receiver still accepts direct ETS1 and ETS2 frames.
+
 ## Without a password
 
 | Step | Sender | Receiver |
@@ -31,7 +41,7 @@ Encryption uses the Windows CNG library. On other platforms the password field i
 
 ## Verification and limits
 
-The listener handles one incoming frame at a time. The receiver decodes into private temporary storage, caps decoded output at 256 MiB, and checks the length, padding and CRC32 before it confirms. Messages must also be valid UTF-8 and at most 64 KiB. A timeout or a disconnection without confirmation is a failed send. Both sides impose a 30-second deadline.
+The listener handles one incoming frame at a time. The receiver decodes into private temporary storage, caps decoded output at 256 MiB, and checks the length, padding and CRC32 before it confirms. Messages must also be valid UTF-8 and at most 64 KiB. A timeout or a disconnection without confirmation is a failed send. The sender allows 30 seconds after negotiation. The listener allows 30 seconds from acceptance.
 
 The listener is off by default and prefilled with `127.0.0.1`. Without a password the protocol provides neither encryption nor authentication, so use it only on a trusted network. CRC32 detects accidental corruption; it does not prove who sent the data.
 

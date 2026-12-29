@@ -4,7 +4,7 @@
 
 #include <QByteArray>
 #include <QObject>
-#include <QString>
+#include <QStringList>
 
 class QHostAddress;
 class QTcpServer;
@@ -26,7 +26,9 @@ public:
     void stop();
     // With a password, transfers in both directions must be encrypted. New transfers use the latest value.
     void setPassword(const QString& password);
-    void send(const QString& host, quint16 port, QByteArray archive);
+    static QStringList lanAddresses();
+    void testPeer(const QString& host, quint16 port);
+    void send(const QString& host, quint16 port, QByteArray archive, bool legacy = false);
     bool awaitingVerification(quint64 ticket) const;
     void acknowledge(quint64 ticket, bool verified);
 
@@ -34,6 +36,7 @@ signals:
     void message(const QString& text);
     void progress(bool incoming, qint64 bytes, qint64 total);
     void archiveArrived(quint64 ticket, const QByteArray& archive);
+    void tested(bool compatible, const QString& detail);
     void sent(bool verified, const QString& detail);
 
 private:
@@ -43,6 +46,8 @@ private:
     void refuse(const QString& reason);
     void decryptFrame();
     void closeIncoming();
+    void startOutgoing(const QString& host, quint16 port, QByteArray archive, bool test, bool legacy);
+    void writeFrame();
     void readResponse();
     void sealArchive(const QByteArray& peerSalt);
     void finishSend(bool verified, const QString& detail);
@@ -66,6 +71,11 @@ private:
     QString outgoingPassword_;
     QByteArray outgoingSalt_;
     bool sealing_{};
+    bool testing_{};
+    bool negotiating_{};
+    bool negotiatedIncoming_{};
+    qint64 pendingHeader_{};
+    QString destination_;
     std::optional<SessionCipher> outgoingCipher_;
 };
 
