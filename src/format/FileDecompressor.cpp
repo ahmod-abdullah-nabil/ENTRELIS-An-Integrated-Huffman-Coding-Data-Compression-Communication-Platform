@@ -43,6 +43,7 @@ HufFileHeader FileDecompressor::inspect(const std::filesystem::path& source, std
     return readHeader(input, maxOutputBytes);
 }
 
+// Decompression backend - decode to staged output and publish only after CRC32 matches.
 HufFileHeader FileDecompressor::decompress(const std::filesystem::path& source, const std::filesystem::path& destination,
     std::uint64_t maxOutputBytes, std::vector<core::Byte>* payloadPreview, core::FrequencyTable* frequencies) const
 {

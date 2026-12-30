@@ -23,6 +23,7 @@ void BitWriter::writeBit(bool bit)
     ++bitCount_;
 }
 
+// Bit packing - append codeword digits to binary bytes, not to a text string.
 void BitWriter::writeBits(std::span<const Byte> bits)
 {
     if (std::ranges::any_of(bits, [](Byte bit) { return bit > 1; })) {

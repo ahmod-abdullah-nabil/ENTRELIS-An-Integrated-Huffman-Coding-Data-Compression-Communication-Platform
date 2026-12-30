@@ -95,6 +95,7 @@ std::size_t HufDeserializer::headerSize(std::span<const core::Byte> probe)
     }
 }
 
+// HUF header read - parse metadata and check it against the archive size and output limit.
 HufFileHeader HufDeserializer::deserialize(std::span<const core::Byte> bytes, std::uintmax_t fileSize,
     std::uint64_t maxOutputBytes)
 {

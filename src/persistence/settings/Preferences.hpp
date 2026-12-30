@@ -10,11 +10,13 @@ struct Option {
     const char* key;
     T fallback;
 
+    // Read preference - use the local Qt settings store or the option's default.
     T operator()() const
     {
         return QSettings().value(key, QVariant::fromValue(fallback)).template value<T>();
     }
 
+    // Save preference - write only this option; remove its override when reset to default.
     void set(const T& value) const
     {
         if (value == fallback) { QSettings().remove(key); }

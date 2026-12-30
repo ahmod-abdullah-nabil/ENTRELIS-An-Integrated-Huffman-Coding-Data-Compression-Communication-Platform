@@ -8,6 +8,7 @@
 
 namespace entrelis::core {
 
+// In-memory Huffman encoder - count, build, assign, and pack a buffer without file I/O.
 EncodedData HuffmanEncoder::encode(std::span<const Byte> input)
 {
     const auto frequencies = FrequencyAnalyzer::analyze(input);

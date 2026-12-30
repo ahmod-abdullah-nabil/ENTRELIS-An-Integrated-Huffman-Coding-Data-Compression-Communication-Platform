@@ -39,6 +39,7 @@ void appendTable(HufHeaderBytes& bytes, const core::CodeLengths& lengths)
 
 } // namespace
 
+// HUF header write - store the metadata needed to decode and verify the payload.
 HufHeaderBytes HufSerializer::serialize(const HufFileHeader& header)
 {
     header.validate();

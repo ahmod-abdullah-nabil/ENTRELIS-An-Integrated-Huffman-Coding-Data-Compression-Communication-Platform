@@ -8,6 +8,7 @@
 
 namespace entrelis::core {
 
+// Huffman tree - use a priority queue to merge the two smallest counts at each step.
 HuffmanTree HuffmanTreeBuilder::build(const FrequencyTable& frequencies)
 {
     HuffmanTree tree;

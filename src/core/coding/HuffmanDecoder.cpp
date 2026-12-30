@@ -8,6 +8,7 @@
 
 namespace entrelis::core {
 
+// Rebuild the decoding tree - derive the branches from the canonical code lengths.
 HuffmanDecodeStream::HuffmanDecodeStream(const CodeLengths& lengths, std::uint64_t payloadBits,
     std::uint64_t originalSize)
     : trie_(1), remainingBits_(payloadBits), remainingOutput_(originalSize)
@@ -31,6 +32,7 @@ HuffmanDecodeStream::HuffmanDecodeStream(const CodeLengths& lengths, std::uint64
     }
 }
 
+// Decode payload - follow each bit, emit a byte at each leaf, and reject bad padding.
 void HuffmanDecodeStream::consume(std::span<const Byte> bytes, const std::function<void(Byte)>& emitByte)
 {
     const auto remainingBytes = bytesForBits(remainingBits_);
@@ -60,6 +62,7 @@ void HuffmanDecodeStream::consume(std::span<const Byte> bytes, const std::functi
     remainingBits_ -= bits;
 }
 
+// End-of-stream check - require the declared bits and bytes to end on a code boundary.
 void HuffmanDecodeStream::finish() const
 {
     if (remainingBits_ != 0 || remainingOutput_ != 0 || current_ != 0) {

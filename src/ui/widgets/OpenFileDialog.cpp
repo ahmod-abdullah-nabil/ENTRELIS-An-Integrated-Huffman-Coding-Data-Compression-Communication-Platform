@@ -170,6 +170,7 @@ void styleControls(QFileDialog& dialog, const QColor& accent)
 
 } // namespace
 
+// Open File / Open Archive picker - share navigation and search with different file filters.
 QString chooseInputFile(QWidget* station, const QString& folder, InputKind kind)
 {
     const bool archive = kind == InputKind::Archive;

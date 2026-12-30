@@ -1,5 +1,6 @@
 // Reproduce the desktop codec's byte ordering and canonical assignment
 // for the short text preview. The desktop app writes the actual archive.
+// Website demo codec - compute the sample codebook and bits in the browser, not the desktop app.
 function encodeSample(text) {
   const bytes = new TextEncoder().encode(text);
   const frequencies = new Map();

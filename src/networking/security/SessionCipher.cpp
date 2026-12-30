@@ -80,6 +80,7 @@ SessionCipher::SessionCipher(const QString& password, const QByteArray& salt) : 
         ULONG(salt.size()), iterations, output(key_), ULONG(key_.size()), 0), "Cannot derive a key from the password");
 }
 
+// Optional transfer encryption - protect the network frame, not the on-disk HUF format.
 QByteArray SessionCipher::seal(const QByteArray& plaintext, const QByteArray& context) const
 {
     const AesKey key(key_);
@@ -94,6 +95,7 @@ QByteArray SessionCipher::seal(const QByteArray& plaintext, const QByteArray& co
     return result;
 }
 
+// Encrypted receive - authenticate the frame before returning its decrypted bytes.
 std::optional<QByteArray> SessionCipher::open(const QByteArray& sealed, const QByteArray& context) const
 {
     if (sealed.size() < overhead) { return {}; }

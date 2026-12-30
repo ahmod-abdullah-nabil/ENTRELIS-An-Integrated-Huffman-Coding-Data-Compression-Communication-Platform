@@ -56,6 +56,7 @@ QPushButton* control(const QString& title, const char* name, bool primary = fals
 
 } // namespace
 
+// About ENTRELIS - show version and format information with a link to the walkthrough.
 void showAbout(QWidget* station, QAction* walkthrough)
 {
     auto* dialog = helpWindow(station, "aboutDialog", tr("About ENTRELIS"));
@@ -105,6 +106,7 @@ void showAbout(QWidget* station, QAction* walkthrough)
     close->setFocus();
 }
 
+// Walkthrough - browse help topics and jump to the corresponding workspace.
 void showWalkthrough(QWidget* station, QButtonGroup* navigation)
 {
     struct Step {

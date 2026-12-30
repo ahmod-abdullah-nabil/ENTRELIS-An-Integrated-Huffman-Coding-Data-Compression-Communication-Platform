@@ -12,6 +12,7 @@ BitReader::BitReader(std::span<const Byte> bytes, std::uint64_t bitCount)
     }
 }
 
+// Read packed bits - extract the next digit from the most significant end first.
 bool BitReader::readBit()
 {
     if (atEnd()) {

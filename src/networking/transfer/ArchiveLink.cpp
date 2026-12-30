@@ -49,6 +49,7 @@ QFuture<std::optional<SealedFrame>> runCipher(const QString& password, const QBy
 }
 }
 
+// Local addresses - list network adapters for the listener address menu.
 QList<ArchiveLink::LocalAddress> ArchiveLink::localAddresses()
 {
     QList<LocalAddress> preferred, other;
@@ -97,6 +98,7 @@ ArchiveLink::ArchiveLink(QObject* parent)
     });
 }
 
+// Start listening - bind the TCP server to the selected address and port.
 bool ArchiveLink::listen(const QHostAddress& address, quint16 port)
 {
     if (address.isNull() || address.isMulticast() || address == QHostAddress::Broadcast ||
@@ -114,6 +116,7 @@ bool ArchiveLink::listen(const QHostAddress& address, quint16 port)
 
 quint16 ArchiveLink::port() const { return server_->serverPort(); }
 
+// Stop listening - stop accepting connections and close any incoming transfer.
 void ArchiveLink::stop()
 {
     server_->close();
@@ -206,6 +209,7 @@ void ArchiveLink::refuse(const QString& reason)
     acknowledge(ticket_, false);
 }
 
+// Receive TCP frame - collect socket bytes before handing off the archive for verification.
 void ArchiveLink::readPeer()
 {
     if (!incoming_ || (!expected_ && !readHeader())) { return; }
@@ -254,6 +258,7 @@ bool ArchiveLink::awaitingVerification(quint64 ticket) const
     return incoming_ && awaitingVerification_ && ticket == ticket_;
 }
 
+// Receiver acknowledgment - send the verification result back to the sender.
 void ArchiveLink::acknowledge(quint64 ticket, bool verified)
 {
     if (!incoming_ || ticket != ticket_) { return; }
@@ -291,11 +296,13 @@ void ArchiveLink::closeIncoming()
     incomingCipher_.reset();
 }
 
+// Test peer transport - start a protocol check without an archive payload.
 void ArchiveLink::testPeer(const QString& host, quint16 port)
 {
     startOutgoing(host, port, {}, true, false);
 }
 
+// Send over TCP - start an outgoing transfer for either a file or a message archive.
 void ArchiveLink::send(const QString& host, quint16 port, QByteArray archive, bool legacy)
 {
     startOutgoing(host, port, std::move(archive), false, legacy);

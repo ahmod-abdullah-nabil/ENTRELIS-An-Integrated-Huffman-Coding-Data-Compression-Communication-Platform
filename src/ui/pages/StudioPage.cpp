@@ -111,6 +111,7 @@ QString bytesText(quint64 size)
 
 } // namespace
 
+// Hex preview - render binary bytes as hexadecimal without changing the file.
 QString hexDump(const QByteArray& bytes, int width)
 {
     QStringList lines;
@@ -438,6 +439,7 @@ void StudioPage::updateLayout()
     treeStep_->setText(wide ? tr("Build Huffman Tree") : tr("Build Tree"));
 }
 
+// Compression Studio display - render the current file, workflow, tree, tables, and previews.
 void StudioPage::display(const QString& file, quint64 size, const format::CompressionSnapshot& report,
     const QString& stream, const QByteArray& archive, bool sample, bool sent, bool decoded)
 {

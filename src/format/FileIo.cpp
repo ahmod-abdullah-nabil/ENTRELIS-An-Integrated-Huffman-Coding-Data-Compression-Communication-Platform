@@ -101,6 +101,7 @@ std::ostream& StagedOutput::stream() noexcept
     return output_;
 }
 
+// Safe output save - publish the staged file after checking the approved destination.
 void StagedOutput::publish()
 {
     output_.close();

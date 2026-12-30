@@ -95,6 +95,7 @@ function symbol(byte) {
   return "0x" + byte.toString(16).toUpperCase().padStart(2, "0");
 }
 
+// Website tree - draw the browser demo's canonical codes as branches.
 function drawTree(leaves) {
   tree.replaceChildren();
   branches.clear();
@@ -166,6 +167,7 @@ function drawTree(leaves) {
   }
 }
 
+// Website bit trace - show the selected step in the browser visualization.
 function showStep(index) {
   position = index;
   const step = steps[position];

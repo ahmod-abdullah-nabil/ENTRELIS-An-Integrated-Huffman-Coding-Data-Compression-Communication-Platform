@@ -18,6 +18,7 @@ using namespace entrelis::core;
 using Clock = std::chrono::steady_clock;
 using Seconds = std::chrono::duration<double>;
 
+// Benchmark - time repeated in-memory encoding and decoding independently of the desktop UI.
 void benchmark(const std::filesystem::path& path)
 {
     std::ifstream file(path, std::ios::binary | std::ios::ate);

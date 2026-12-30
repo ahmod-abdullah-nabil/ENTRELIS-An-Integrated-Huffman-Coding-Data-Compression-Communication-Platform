@@ -21,6 +21,7 @@ bool increment(CanonicalCode& code)
 
 } // namespace
 
+// Canonical codes - reproduce the same bit patterns from the stored lengths alone.
 CanonicalCodeTable CanonicalCodeGenerator::generate(const CodeLengths& lengths)
 {
     std::vector<std::pair<std::uint16_t, std::size_t>> symbols;

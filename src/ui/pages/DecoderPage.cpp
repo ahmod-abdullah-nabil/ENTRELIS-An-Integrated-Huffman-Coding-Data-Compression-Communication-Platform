@@ -236,6 +236,7 @@ void DecoderPage::clear()
     setAvailable(true);
 }
 
+// Decompression result - show archive metadata and the restored preview.
 void DecoderPage::showArchive(const QString& path, const format::CompressionReport& report,
     const QByteArray& preview, bool verified)
 {
@@ -270,6 +271,7 @@ void DecoderPage::showArchive(const QString& path, const format::CompressionRepo
     details_->show();
 }
 
+// Text / Hex / Bits - change how the same restored preview bytes are displayed.
 void DecoderPage::refreshPreview()
 {
     const bool hex = hexMode_->isChecked();

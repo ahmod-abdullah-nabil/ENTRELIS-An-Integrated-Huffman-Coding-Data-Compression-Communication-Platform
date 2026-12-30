@@ -39,6 +39,7 @@ class Playback final : public QWidget
 public:
     enum class Mode { Merge, Decode };
 
+    // Lab playback controls - share navigation, speed, and the animation clock across both lessons.
     explicit Playback(Mode mode) : mode_(mode)
     {
         const auto prefix = mode == Mode::Merge ? QStringLiteral("merge") : QStringLiteral("byte");
@@ -532,6 +533,7 @@ public:
     }
 
 private:
+    // Tree Construction display - replay the selected merge or show the final canonical tree.
     void display(int step)
     {
         const auto leaves = lesson_.leaves;
@@ -688,6 +690,7 @@ public:
     }
 
 private:
+    // Playground text changed - replace the lesson's codebook and starting bit string.
     void encode()
     {
         try {
@@ -705,6 +708,7 @@ private:
         bits_->setPlainText(input_.bits);
     }
 
+    // Playground bits changed - decode using the codebook from the source text.
     void decode()
     {
         output_ = {};
@@ -741,6 +745,7 @@ private:
         }
     }
 
+    // Playground animation - link the selected byte to its bit range and tree path.
     void traceByte(int index)
     {
         offsets_.clear();
@@ -866,6 +871,7 @@ LabPage::LabPage()
 
 void LabPage::setSaveAvailable(bool available) { playground_->setSaveAvailable(available); }
 
+// View in tree - switch to Tree Explorer and highlight the requested byte.
 void LabPage::showExplorer(int symbol)
 {
     explorerTab_->click();

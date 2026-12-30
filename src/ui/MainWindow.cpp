@@ -128,6 +128,7 @@ QPlainTextEdit* preview(QBoxLayout& layout, const char* name, const QString& hin
     return edit;
 }
 
+// Bit Inspector - show the packed payload as digits, excluding padding.
 QString bits(const QByteArray& data, quint64 bitCount)
 {
     QString result;
@@ -170,6 +171,7 @@ public:
     }
 
 protected:
+    // NRZ trace - draw the payload bits as a waveform, separate from TCP.
     void paintEvent(QPaintEvent*) override
     {
         QPainter painter(this);
@@ -371,6 +373,7 @@ private:
     QProgressBar* rx_{};
 };
 
+// Desktop station - assemble the pages, menus, toolbar, and their signal connections.
 Station::Station(MainWindow& window) : QWidget(&window)
 {
     setObjectName("codecStation");
@@ -503,6 +506,7 @@ Station::Station(MainWindow& window) : QWidget(&window)
         caption->setText(!i && width() >= 1370 ? tr("Huffman encoding, compression, full-duplex transmission and decoding") : subtitles[i]);
         badge->setPixmap(artwork(glyphs[i], Qt::white, 26));
     };
+    // Sidebar navigation - switch to the selected workspace.
     connect(nav_, &QButtonGroup::idClicked, pages_, &QStackedWidget::setCurrentIndex);
     connect(pages_, &QStackedWidget::currentChanged, this, showTitle);
     showTitle(0);
@@ -581,6 +585,7 @@ Station::Station(MainWindow& window) : QWidget(&window)
     connect(decoder_, &DecoderPage::chooseArchive, this, [this] { openArchive(); });
     connect(decoder_, &DecoderPage::saveFile, this, [this] { decode(false); });
     connect(decoder_, &DecoderPage::saveBinary, this, [this] { decode(false, true); });
+    // Decompression Save bits - export the full restored file as readable bit text.
     connect(decoder_, &DecoderPage::saveBits, this, [this] {
         const auto name = QFileInfo(archivePath_).completeBaseName();
         const auto target = chooseOutput(tr("Save decoded bits"), name + "-bits.txt", tr("Bit text (*.txt)"), "txt");
@@ -600,6 +605,7 @@ Station::Station(MainWindow& window) : QWidget(&window)
     labLayout->setContentsMargins(18, 14, 18, 14);
     lab_ = new LabPage;
     labLayout->addWidget(lab_);
+    // Playground Save bits / Save .bin - export the edited decode without touching the open file.
     connect(lab_, &LabPage::saveBits, this, [this](QByteArray bytes) {
         const auto target = chooseOutput(tr("Save decoded bits"), "playground-bits.txt", tr("Bit text (*.txt)"), "txt");
         if (target.path.isEmpty()) { return; }
@@ -620,6 +626,7 @@ Station::Station(MainWindow& window) : QWidget(&window)
             status(tr("Saved %1 decoded bytes to %2").arg(size).arg(QDir::toNativeSeparators(target.path)));
         });
     });
+    // Decompression Codebook / Tree - show the codes reconstructed from the archive.
     connect(decoder_, &DecoderPage::inspectTree, this, [this] {
         lab_->showExplorer();
         pages_->setCurrentIndex(3);
@@ -732,6 +739,7 @@ Station::Station(MainWindow& window) : QWidget(&window)
         for (int i : {2, 3, 4}) { tools_[i]->setVisible(index != decoderIndex); }
         updateStatusVisibility();
     });
+    // Toolbar and shortcut wiring - start here to trace each main action to its handler.
     connect(tools_[0], &QPushButton::clicked, this, &Station::openSource);
     connect(tools_[1], &QPushButton::clicked, this, [this] { openArchive(); });
     connect(tools_[2], &QPushButton::clicked, this, &Station::analyze);
@@ -758,6 +766,7 @@ Station::Station(MainWindow& window) : QWidget(&window)
     }
 }
 
+// Light / Dark theme - refresh the current window without restarting the session.
 void Station::applyTheme()
 {
     theme_->setText(dark_ ? tr("Light") : tr("Dark"));
@@ -775,6 +784,7 @@ void Station::applyTheme()
     }
 }
 
+// Reset panel sizes - reset layout and table widths, not the workspace.
 void Station::resetLayout()
 {
     for (auto* splitter : findChildren<PanelSplitter*>()) { splitter->resetSizes(); }
@@ -794,6 +804,7 @@ void Station::dragEnterEvent(QDragEnterEvent* event)
     if (!busy_ && !sending_ && urls.size() == 1 && urls.front().isLocalFile()) { event->acceptProposedAction(); }
 }
 
+// Drag and drop - route the dropped path through the source/archive workflow.
 void Station::dropEvent(QDropEvent* event)
 {
     const auto urls = event->mimeData()->urls();
@@ -805,6 +816,7 @@ void Station::dropEvent(QDropEvent* event)
     openPath(path, path.endsWith(".huf", Qt::CaseInsensitive) || (!text && pages_->currentIndex() == decoderIndex));
 }
 
+// Overview - create the original, payload, and complete archive size comparison.
 void Station::buildOverview(QWidget* page)
 {
     auto* row = new QHBoxLayout(page);
@@ -894,6 +906,7 @@ void Station::resizeEvent(QResizeEvent* event)
     }
 }
 
+// Bit Inspector - build the source, encoded bitstream, hex, and export panels.
 void Station::buildWorkspace(QWidget* page)
 {
     auto* layout = new QVBoxLayout(page);
@@ -931,6 +944,7 @@ void Station::buildWorkspace(QWidget* page)
     hex_->setLineWrapMode(QPlainTextEdit::NoWrap);
 }
 
+// Network Center - wire the address, destination, listener, password, and transfer controls.
 void Station::buildTransfer(QWidget* page)
 {
     auto* wrapper = new QVBoxLayout(page);
@@ -1130,6 +1144,7 @@ void Station::buildTransfer(QWidget* page)
     testPeer_ = new QPushButton(tr("Test peer"));
     testPeer_->setObjectName("testPeer");
     tools->addWidget(testPeer_);
+    // Test peer - check the remote ENTRELIS protocol without sending a file.
     connect(testPeer_, &QPushButton::clicked, this, [this] {
         sending_ = true;
         transferOutcome_->setText(tr("Checking the peer's ENTRELIS protocol..."));
@@ -1144,6 +1159,7 @@ void Station::buildTransfer(QWidget* page)
         log(result, true);
         update();
     });
+    // Shared password - configure new transfers without saving the password in preferences.
     connect(password_, &QLineEdit::textChanged, this, [this](const QString& password) {
         link_->setPassword(password);
         updateSecurity();
@@ -1244,6 +1260,7 @@ void Station::buildTransfer(QWidget* page)
     binaryReceived_->setToolTip(tr("Save the complete decoded payload as a binary file."));
     connect(decodeReceived_, &QPushButton::clicked, this, [this] { decode(true); });
     connect(binaryReceived_, &QPushButton::clicked, this, [this] { decode(true, true); });
+    // Start / Stop listening - control whether peers can connect to this station.
     connect(listen_, &QPushButton::clicked, this, [this] {
         if (link_->port()) {
             link_->stop();
@@ -1269,6 +1286,7 @@ void Station::buildTransfer(QWidget* page)
         transferOutcome_->setText(message);
         log(message, true);
     });
+    // Transfer progress and statistics - show socket byte counts and verified transfer speed.
     connect(link_, &ArchiveLink::progress, this, [this](bool incoming, qint64 count, qint64 total) {
         studio_->progress(incoming, count, total);
         auto* bar = incoming ? rx_ : tx_;
@@ -1311,6 +1329,7 @@ void Station::updateStatusVisibility()
     status_->setVisible(!waiting || busy_ || sending_ || receiving_ || status_->text().startsWith(tr("Failed:")));
 }
 
+// Workspace refresh - distribute the current report and enable the next available actions.
 void Station::update()
 {
     const bool idle = !busy_ && !sending_;
@@ -1413,6 +1432,7 @@ void Station::update()
     }
 }
 
+// Activity Log - record codec and network events in memory.
 void Station::log(const QString& message, bool network)
 {
     if (entries_.size() >= 500) { entries_.removeFirst(); }
@@ -1421,6 +1441,7 @@ void Station::log(const QString& message, bool network)
     showLog();
 }
 
+// Activity Log filters - display recent events that match the selected category.
 void Station::showLog()
 {
     QStringList lines;
@@ -1439,12 +1460,14 @@ void Station::status(const QString& text)
     log(text);
 }
 
+// Open File - choose an input path before deciding whether it is a source or archive.
 void Station::openSource()
 {
     const auto path = chooseInputFile(this, settings_->inputFolder(), InputKind::Source);
     if (!path.isEmpty()) { openPath(path, path.endsWith(".huf", Qt::CaseInsensitive)); }
 }
 
+// Source / archive routing - verify archives and ask for confirmation before loading sources.
 void Station::openPath(const QString& path, bool archive)
 {
     if (archive) { verifyPath(path); return; }
@@ -1470,6 +1493,7 @@ void Station::openPath(const QString& path, bool archive)
     prompt->open();
 }
 
+// Load File - read a preview now; the compressor reads the full source later.
 void Station::loadSource(const QString& path)
 {
     job(tr("Reading source..."), [path] { return application::readPrefix(path, 4097); }, [this, path](const QByteArray& data) {
@@ -1489,6 +1513,7 @@ void Station::loadSource(const QString& path)
     });
 }
 
+// Edit Text - read the source for editing separately from the limited preview.
 void Station::editSource()
 {
     job(tr("Reading source..."), [path = activeSource()] {
@@ -1496,6 +1521,7 @@ void Station::editSource()
     }, [this](const QByteArray& data) { showEditor(data); });
 }
 
+// Apply and Build Tree - analyze a temporary edited copy, not the original file.
 void Station::showEditor(const QByteArray& data)
 {
     const auto text = application::utf8Preview(data, false);
@@ -1573,6 +1599,7 @@ void Station::showEditor(const QByteArray& data)
     editor->setFocus();
 }
 
+// Open Archive - choose an archive and preview it, with a save prompt only for direct decompression.
 void Station::openArchive(bool saveAfter)
 {
     const auto path = chooseInputFile(this, settings_->inputFolder(), InputKind::Archive);
@@ -1580,6 +1607,7 @@ void Station::openArchive(bool saveAfter)
     verifyPath(path, saveAfter);
 }
 
+// Archive verification - decode in the background before displaying the verified result.
 void Station::verifyPath(const QString& path, bool saveAfter)
 {
     pages_->setCurrentIndex(decoderIndex);
@@ -1596,6 +1624,7 @@ void Station::verifyPath(const QString& path, bool saveAfter)
         });
 }
 
+// Inspect archive - show an already verified local or received result in Decompression.
 void Station::inspectArchive(const VerifiedArchive& result)
 {
     demo_ = false;
@@ -1613,6 +1642,7 @@ void Station::inspectArchive(const VerifiedArchive& result)
     update();
 }
 
+// Replace existing file - require explicit approval for the chosen destination.
 SaveTarget Station::chooseOutput(const QString& title, const QString& suggested, const QString& filter,
     const QString& suffix)
 {
@@ -1651,6 +1681,7 @@ SaveTarget Station::chooseOutput(const QString& title, const QString& suggested,
     return {};
 }
 
+// Save received archive - copy the verified .huf, not its decoded contents.
 void Station::saveIncoming()
 {
     const auto snapshot = *received_;
@@ -1662,6 +1693,7 @@ void Station::saveIncoming()
     }, [this](const QString& name) { status(tr("Saved %1").arg(name)); });
 }
 
+// Build Tree - generate the codebook and size projections without writing an archive.
 void Station::analyze()
 {
     job(tr("Building Huffman tree..."), [path = activeSource(), storage = edited_ ? edited_->storage : sampleStorage_] {
@@ -1675,6 +1707,7 @@ void Station::analyze()
     });
 }
 
+// Encode - choose a .huf destination and run the streaming file compressor.
 void Station::encode()
 {
     const auto basename = demo_ ? QStringLiteral("sample.huf") : QFileInfo(sourcePath_).completeBaseName() + ".huf";
@@ -1695,6 +1728,7 @@ void Station::encode()
     });
 }
 
+// Decompress / Save .bin - save the complete verified original bytes in either mode.
 void Station::decode(bool received, bool binaryCopy)
 {
     if (!received && archivePath_.isEmpty()) {
@@ -1737,6 +1771,7 @@ void Station::decode(bool received, bool binaryCopy)
     });
 }
 
+// Send archive - load an existing .huf for transfer without recompressing it.
 void Station::send()
 {
     const auto host = peer_->text();
@@ -1750,6 +1785,7 @@ void Station::send()
     });
 }
 
+// Send message - Huffman-encode typed text in memory before sending it.
 void Station::sendMessage()
 {
     const auto text = messageInput_->text();
@@ -1760,6 +1796,7 @@ void Station::sendMessage()
     update();
 }
 
+// TCP send handoff - use the same transport for message archives and file archives.
 void Station::transmit(const QString& host, quint16 port, const QByteArray& archive)
 {
     transferStats_->clear();
@@ -1779,6 +1816,7 @@ void Station::transmit(const QString& host, quint16 port, const QByteArray& arch
     link_->send(host, port, archive, legacyPeer_->isChecked());
 }
 
+// Conversation - display the delivered text along with its compression details.
 void Station::addMessage(const QString& sender, const QString& text, const format::CompressionReport& report)
 {
     auto* document = conversation_->document();
@@ -1823,6 +1861,7 @@ void Station::updateSecurity()
         : length < 12 ? tr("AES-256 encrypted  ·  A longer password is safer") : tr("AES-256 encrypted"));
 }
 
+// Receive and verify - acknowledge the transfer only after checking the incoming archive.
 void Station::receive(quint64 ticket, const QByteArray& archive)
 {
     if (receiving_) { link_->acknowledge(ticket, false); return; }
@@ -1855,6 +1894,7 @@ void Station::receive(quint64 ticket, const QByteArray& archive)
     });
 }
 
+// Export code table - save a separate inspection file, not a required part of the archive.
 void Station::exportTable()
 {
     const auto target = chooseOutput(tr("Export code table"), "codes.tbl", tr("Code tables (*.tbl)"), "tbl");
@@ -1865,6 +1905,7 @@ void Station::exportTable()
     }, [this](const QString& name) { status(tr("Exported %1").arg(name)); });
 }
 
+// Reset session - clear working state and stop the listener without deleting saved files.
 void Station::reset()
 {
     link_->stop();
@@ -1900,6 +1941,7 @@ void Station::reset()
     update();
 }
 
+// Load Sample - use a temporary built-in source for the normal file workflow.
 void Station::loadSample()
 {
     job(tr("Loading sample..."), [] { return application::createSample(); }, [this](const auto& sample) {

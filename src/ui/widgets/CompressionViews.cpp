@@ -124,6 +124,7 @@ public:
         }
     }
 
+    // Frequency / Codebook rows - provide counts, codes, and the count-times-length contribution.
     QVariant data(const QModelIndex& index, int role) const override
     {
         if (role == Qt::TextAlignmentRole) { return int(Qt::AlignCenter); }
@@ -177,6 +178,7 @@ class CodeFilter final : public QSortFilterProxyModel
 public:
     using QSortFilterProxyModel::QSortFilterProxyModel;
 
+    // Codebook search - prepare the query used to filter byte and code fields.
     void search(const QString& query)
     {
         beginFilterChange();
@@ -274,6 +276,7 @@ private:
 };
 
 // Leave untouched columns flexible. A dragged column keeps its width in logical pixels.
+// Table resizing - remember resized columns and redistribute the remaining space.
 class SymbolHeader final : public QHeaderView
 {
 public:
@@ -384,6 +387,7 @@ public:
         if (percent_) { percent_->setText(text("%1%").arg(qRound(100. * transform().m11()))); }
     }
 
+    // Fit tree - scale the whole tree into the available viewport.
     void fit()
     {
         fitting_ = true;
@@ -397,6 +401,7 @@ public:
         updateScale();
     }
 
+    // Tree zoom - change the view scale without rebuilding the tree.
     void zoom(double factor)
     {
         fitting_ = false;
@@ -404,6 +409,7 @@ public:
         if ((factor > 1.0 && current < 5.) || (factor < 1.0 && current > 0.01)) { scale(factor, factor); updateScale(); }
     }
 
+    // Trace code - follow the canonical bit pattern from the root to its leaf.
     void trace(const QString& code)
     {
         travel_ = -1;
@@ -928,6 +934,7 @@ void CompressionAnalysis::resetColumns()
     }
 }
 
+// Analytics, Codebook, and Tree - pass the current report to the active visualization.
 void CompressionAnalysis::setReport(format::CompressionSnapshot report)
 {
     report_ = std::move(report);

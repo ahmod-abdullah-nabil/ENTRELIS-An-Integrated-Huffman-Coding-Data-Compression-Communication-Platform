@@ -10,6 +10,7 @@
 
 namespace entrelis::application {
 
+// Tree Construction - reuse or reconstruct merge history without replacing stored codes.
 MergeLesson buildLesson(const format::CompressionSnapshot& report)
 {
     if (report && report->root) { return {report->uniqueSymbols(), report}; }
@@ -28,6 +29,7 @@ MergeLesson buildLesson(const format::CompressionSnapshot& report)
     return {canonical->uniqueSymbols(), canonical};
 }
 
+// Priority queue replay - reconstruct the queue at the selected merge step.
 std::vector<std::size_t> MergeLesson::queue(std::size_t merges) const
 {
     if (!leaves) { return {}; }
@@ -45,6 +47,7 @@ std::vector<std::size_t> MergeLesson::queue(std::size_t merges) const
     return result;
 }
 
+// Playground source editor - rebuild the codebook and initial bits when the text changes.
 PlaygroundInput encodePlayground(const QString& text)
 {
     if (text.size() > 512 || text.toUtf8().size() > 512) {
@@ -59,6 +62,7 @@ PlaygroundInput encodePlayground(const QString& text)
     return result;
 }
 
+// Playground bit editor - keep the codebook fixed and trace the edited bits.
 DecodedBits decodePlayground(const format::CompressionReport& report, QStringView bits)
 {
     // Edited streams have no declared output size. Walk the same canonical

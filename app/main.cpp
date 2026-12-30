@@ -6,6 +6,7 @@
 #include <QApplication>
 #include <QString>
 
+// Desktop startup - initialize Qt, load the selected language, and show the station.
 int main(int argc, char* argv[])
 {
     QApplication application(argc, argv);

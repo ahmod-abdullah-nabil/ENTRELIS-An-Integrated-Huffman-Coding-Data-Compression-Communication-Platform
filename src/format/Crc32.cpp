@@ -17,6 +17,7 @@ constexpr auto table = [] {
 
 } // namespace
 
+// CRC32 integrity check - accumulate the checksum over the original or restored bytes.
 void Crc32::update(std::span<const core::Byte> bytes) noexcept
 {
     for (const auto byte : bytes) {

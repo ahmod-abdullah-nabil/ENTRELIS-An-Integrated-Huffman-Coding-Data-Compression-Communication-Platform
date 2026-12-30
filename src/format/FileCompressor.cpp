@@ -39,6 +39,7 @@ private:
     bool active_{};
 };
 
+// Streaming file compression - analyze on the first pass and encode on the second if saving.
 CompressionSnapshot compressFile(const std::filesystem::path& source, const std::filesystem::path* destination,
                                  bool capture, CompressionObserver* observer, const Replacement& replacement = {})
 {
@@ -167,11 +168,13 @@ void FileCompressor::compress(const std::filesystem::path& source, const std::fi
     compressFile(source, &destination, false, nullptr);
 }
 
+// Build Tree backend - run the file pipeline without an output destination.
 CompressionSnapshot FileCompressor::analyze(const std::filesystem::path& source) const
 {
     return compressFile(source, nullptr, true, nullptr);
 }
 
+// Encode backend - write the archive and return the report used by the UI.
 CompressionSnapshot FileCompressor::compressWithReport(const std::filesystem::path& source,
     const std::filesystem::path& destination, CompressionObserver* observer, const Replacement& replacement) const
 {

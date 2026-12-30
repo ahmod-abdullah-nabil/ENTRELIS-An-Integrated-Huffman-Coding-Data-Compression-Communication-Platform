@@ -116,6 +116,7 @@ fs::path decodeInto(const fs::path& archive, const fs::path& destination, std::u
     return decodeInto(archive, destination / entrelis::format::fromUtf8(name), limit);
 }
 
+// Command-line interface - route analyze, encode, decode, and compare to the file codec.
 int run(std::span<const fs::path> args)
 {
     if (args.size() < 3) { return usage(); }

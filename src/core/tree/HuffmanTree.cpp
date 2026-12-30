@@ -20,6 +20,7 @@ const HuffmanNode* HuffmanTree::root() const noexcept
     return nodes_.empty() ? nullptr : nodes_.back().get();
 }
 
+// Code lengths - derive lengths from the merge tree before assigning canonical bits.
 CodeLengths HuffmanTree::codeLengths() const noexcept
 {
     CodeLengths lengths{};

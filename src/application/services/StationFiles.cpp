@@ -38,6 +38,7 @@ void writeNew(const QString& path, const QByteArray& contents)
     }
 }
 
+// Archive verification - decode to temporary storage and reconstruct the report.
 VerifiedArchive verify(const QString& path, const std::shared_ptr<QTemporaryDir>& storage)
 {
     if (!storage->isValid()) { throw std::runtime_error(storage->errorString().toStdString()); }
@@ -66,6 +67,7 @@ VerifiedArchive verify(const QString& path, const std::shared_ptr<QTemporaryDir>
         header.originalSize, header.payloadBits, header.crc32, report, message};
 }
 
+// In-memory encoding - share the byte codec across sample previews, messages, and Playground.
 std::shared_ptr<format::CompressionReport> encodeInMemory(const QByteArray& text)
 {
     const auto bytes = std::span(reinterpret_cast<const core::Byte*>(text.constData()), std::size_t(text.size()));
@@ -85,6 +87,7 @@ std::shared_ptr<format::CompressionReport> encodeInMemory(const QByteArray& text
 
 std::filesystem::path filePath(const QString& path) { return std::filesystem::path(path.toStdU16String()); }
 
+// Text preview - check UTF-8 without changing the original bytes.
 std::optional<QString> utf8Preview(const QByteArray& bytes, bool clipped)
 {
     if (bytes.contains('\0') || (!clipped && !bytes.isValidUtf8())) { return std::nullopt; }
@@ -95,11 +98,13 @@ std::optional<QString> utf8Preview(const QByteArray& bytes, bool clipped)
     return result;
 }
 
+// Built-in sample - supply the source bytes for the sample workflow.
 QByteArray sampleText()
 {
     return QByteArray("ABRACADABRA\n").repeated(50);
 }
 
+// Sample preview - demonstrate the codec without creating a user archive.
 format::CompressionSnapshot sampleReport()
 {
     auto report = encodeInMemory(sampleText());
@@ -107,6 +112,7 @@ format::CompressionSnapshot sampleReport()
     return report;
 }
 
+// Send message / Playground - encode the UTF-8 bytes of typed text.
 format::CompressionSnapshot encodeMessage(const QString& text)
 {
     const auto bytes = text.toUtf8();
@@ -116,6 +122,7 @@ format::CompressionSnapshot encodeMessage(const QString& text)
     return report;
 }
 
+// Archive preview - combine the serialized header and the captured payload bytes.
 QByteArray archivePreview(const format::CompressionReport& report)
 {
     const auto bytes = format::HufSerializer::serialize(report.header());
@@ -124,11 +131,13 @@ QByteArray archivePreview(const format::CompressionReport& report)
     return result;
 }
 
+// Build Tree service - run analysis without passing an output destination.
 format::CompressionSnapshot analyzeFile(const QString& source)
 {
     return format::FileCompressor{}.analyze(filePath(source));
 }
 
+// Encode File service - hand paths and replacement approval to the streaming compressor.
 format::CompressionSnapshot encodeFile(const QString& source, const QString& destination, const format::Replacement& replacement)
 {
     const auto sample = source.isEmpty() ? createSample() : SampleSource{};
@@ -136,11 +145,13 @@ format::CompressionSnapshot encodeFile(const QString& source, const QString& des
         filePath(destination), nullptr, replacement);
 }
 
+// Load Sample service - prepare a temporary source for the ordinary file workflow.
 SampleSource createSample()
 {
     return createEditedSource(QStringLiteral("sample.txt"), sampleText());
 }
 
+// Edit Text service - keep edits in a separate temporary file under the original name.
 SampleSource createEditedSource(const QString& original, const QByteArray& contents)
 {
     if (contents.size() > editorLimit || contents.contains('\0') || !contents.isValidUtf8()) {
@@ -153,6 +164,7 @@ SampleSource createEditedSource(const QString& original, const QByteArray& conte
     return {storage, path, contents.left(previewBytes + 1)};
 }
 
+// Preview read - read only the requested prefix, regardless of total file size.
 QByteArray readPrefix(const QString& path, qint64 limit)
 {
     QFile file(path);
@@ -162,6 +174,7 @@ QByteArray readPrefix(const QString& path, qint64 limit)
     return bytes;
 }
 
+// Send archive service - read the complete archive only if it fits the transfer limit.
 QByteArray readArchiveForTransfer(const QString& path, qint64 limit)
 {
     const auto bytes = readPrefix(path, limit + 1);
@@ -169,8 +182,10 @@ QByteArray readArchiveForTransfer(const QString& path, qint64 limit)
     return bytes;
 }
 
+// Open Archive service - verify a local archive before offering to save the restored bytes.
 VerifiedArchive verifyArchive(const QString& path) { return verify(path, std::make_shared<QTemporaryDir>()); }
 
+// Receive archive service - pass incoming bytes through the same verification as local archives.
 VerifiedArchive verifyReceived(const QByteArray& bytes)
 {
     const auto storage = std::make_shared<QTemporaryDir>();
@@ -180,6 +195,7 @@ VerifiedArchive verifyReceived(const QByteArray& bytes)
     return verify(archive, storage);
 }
 
+// Save restored file / Save .bin - copy the entire verified byte stream, not the preview.
 void saveRecovered(const VerifiedArchive& archive, const QString& destination, const format::Replacement& replacement)
 {
     const auto target = filePath(destination);
@@ -189,6 +205,7 @@ void saveRecovered(const VerifiedArchive& archive, const QString& destination, c
     format::copyFile(filePath(archive.recoveredPath), target, replacement);
 }
 
+// Decoded Bits view - format each original byte as eight readable digits.
 QByteArray visibleBits(QByteArrayView bytes)
 {
     static const auto digits = [] {
@@ -207,6 +224,7 @@ QByteArray visibleBits(QByteArrayView bytes)
     return text;
 }
 
+// Save decoded bits - stream the full restored file as text instead of saving packed data.
 void exportDecodedBits(const VerifiedArchive& archive, const QString& destination,
     const format::Replacement& replacement)
 {
@@ -234,17 +252,20 @@ void exportDecodedBits(const VerifiedArchive& archive, const QString& destinatio
     output.publish();
 }
 
+// Save received .huf - keep the archive intact rather than copying its restored contents.
 void saveReceivedArchive(const VerifiedArchive& archive, const QString& destination, const format::Replacement& replacement)
 {
     format::copyFile(filePath(archive.archivePath), filePath(destination), replacement);
 }
 
+// Playground export - save the provided decoded bytes or formatted bit text.
 void saveBytes(const QByteArray& bytes, const QString& destination, const format::Replacement& replacement)
 {
     format::writeFile(filePath(destination),
         {reinterpret_cast<const core::Byte*>(bytes.constData()), std::size_t(bytes.size())}, replacement);
 }
 
+// Export .tbl - write a tab-separated code table for inspection.
 void exportCodes(const format::CompressionReport& report, const QString& destination, const format::Replacement& replacement)
 {
     QByteArray contents("byte\tfrequency\tlength\tcanonical_code\n");

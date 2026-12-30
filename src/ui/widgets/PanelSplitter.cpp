@@ -59,6 +59,7 @@ private:
 
 } // namespace
 
+// Resizable panels - restore a saved split and remember user adjustments.
 PanelSplitter::PanelSplitter(Qt::Orientation direction, const char* group, QList<int> defaults)
     : QSplitter(direction), defaults_(std::move(defaults)), custom_(preferences::panelSizes(group))
 {

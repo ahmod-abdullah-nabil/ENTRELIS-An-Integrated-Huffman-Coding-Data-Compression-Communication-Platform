@@ -5,6 +5,7 @@
 
 namespace entrelis::application {
 
+// Analytics and Overview - distinguish full archive savings from payload statistics.
 Inspection inspect(const format::CompressionReport& report)
 {
     Inspection result{core::CompressionStatistics::calculate(report.originalSize, report.payloadBits)};
@@ -17,6 +18,7 @@ Inspection inspect(const format::CompressionReport& report)
     return result;
 }
 
+// Prefix-free badge - confirm the codes match a valid canonical assignment.
 bool hasVerifiedCodebook(const format::CompressionReport& report)
 {
     if (!report.originalSize) { return false; }
@@ -31,7 +33,7 @@ bool hasVerifiedCodebook(const format::CompressionReport& report)
     }
 }
 
-// Canonical assignments can reorder leaves relative to the merge tree.
+// Tree Explorer - canonical assignments can reorder leaves relative to the merge tree.
 // Keep unused codes from an imported table so every edge matches the file.
 std::vector<format::CompressionTreeNode> canonicalTree(const format::CompressionReport& report)
 {

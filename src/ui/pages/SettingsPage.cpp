@@ -130,6 +130,7 @@ bool validShortcut(const QKeySequence& keys)
 
 } // namespace
 
+// Settings - wire appearance, startup, folders, auto-analysis, identity, logging, and shortcuts.
 SettingsPage::SettingsPage(const QList<QPair<int, QString>>& pages, const QList<QAction*>& shortcuts, QWidget* parent)
     : QWidget(parent)
 {
@@ -357,6 +358,7 @@ SettingsPage::SettingsPage(const QList<QPair<int, QString>>& pages, const QList<
     reset->setObjectName("restorePreferences");
     decorate(reset, Glyph::Reset);
     footer->addWidget(reset);
+    // Restore defaults - reset preferences after confirmation without clearing the session.
     connect(reset, &QPushButton::clicked, this, [this] {
         if (QMessageBox::question(this, tr("Restore defaults"),
                 tr("Restore the original settings and shortcuts? Your open file, activity log and current connections will stay in place."),
