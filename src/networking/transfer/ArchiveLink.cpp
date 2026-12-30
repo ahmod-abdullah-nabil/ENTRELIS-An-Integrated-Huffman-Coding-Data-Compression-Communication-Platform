@@ -151,6 +151,7 @@ void ArchiveLink::acceptPeer()
 
 bool ArchiveLink::readHeader()
 {
+    // TCP can split the header across reads; keep incomplete bytes until more arrive.
     const auto fill = [this](qsizetype size) {
         if (frame_.size() < size) { frame_.append(incoming_->read(size - frame_.size())); }
         return frame_.size() >= size;
@@ -261,6 +262,7 @@ bool ArchiveLink::awaitingVerification(quint64 ticket) const
 // Receiver acknowledgment - send the verification result back to the sender.
 void ArchiveLink::acknowledge(quint64 ticket, bool verified)
 {
+    // A delayed verification result must not acknowledge a newer connection.
     if (!incoming_ || ticket != ticket_) { return; }
     auto* peer = std::exchange(incoming_, nullptr);
     peer->disconnect(this);

@@ -59,6 +59,7 @@ std::vector<Byte> BitWriter::takeBytes() && noexcept
 
 void BitWriter::flushCompleteBytes(std::ostream& output)
 {
+    // Keep any unfinished byte for the next codeword without resetting the payload bit count.
     const auto partial = bitCount_ % 8 != 0;
     const auto complete = bytes_.size() - partial;
     if (!std::in_range<std::streamsize>(complete)) {

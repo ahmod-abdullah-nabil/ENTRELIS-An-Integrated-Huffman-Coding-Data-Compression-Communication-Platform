@@ -7,6 +7,7 @@
 namespace entrelis::core {
 namespace {
 
+// Carry across a bit vector because a codeword can be wider than a machine integer.
 bool increment(CanonicalCode& code)
 {
     for (auto it = code.rbegin(); it != code.rend(); ++it) {
@@ -42,6 +43,7 @@ CanonicalCodeTable CanonicalCodeGenerator::generate(const CodeLengths& lengths)
     if (symbols.size() == 1 && symbols.front().first != 1) {
         throw std::invalid_argument("A single-symbol Huffman table requires a one-bit code");
     }
+    // Order by length, then by byte value; extending a code with zeros shifts it left.
     std::sort(symbols.begin(), symbols.end());
     CanonicalCode code;
     for (const auto& [length, symbol] : symbols) {

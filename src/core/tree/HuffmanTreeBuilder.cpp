@@ -12,6 +12,7 @@ namespace entrelis::core {
 HuffmanTree HuffmanTreeBuilder::build(const FrequencyTable& frequencies)
 {
     HuffmanTree tree;
+    // Break frequency ties by the smallest byte in the subtree so merges are reproducible.
     const auto key = [&tree](std::size_t index) {
         const auto& node = *tree.nodes_[index];
         return std::tuple{node.frequency, node.minimumSymbol, index};

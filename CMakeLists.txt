@@ -9,6 +9,7 @@ if(MSVC)
     add_compile_options(/utf-8)
 endif()
 
+# The Huffman core, archive format, and CLI build without Qt when ENTRELIS_BUILD_GUI is OFF.
 add_subdirectory(src/core)
 add_subdirectory(src/format)
 
@@ -32,6 +33,8 @@ if(ENTRELIS_BUILD_GUI)
     find_package(Qt6 6.12.1 REQUIRED COMPONENTS Widgets Network Concurrent)
     qt_standard_project_setup()
 
+    # The desktop UI uses station services for file and inspection workflows
+    # and a separate transfer library for networking.
     add_library(entrelis_transfer STATIC
         src/networking/security/SessionCipher.cpp
         src/networking/security/SessionCipher.hpp
@@ -103,7 +106,18 @@ if(ENTRELIS_BUILD_GUI)
         install(FILES docs/QuickStart.txt DESTINATION .)
         target_sources(entrelis PRIVATE resources/entrelis.rc)
         target_include_directories(entrelis PRIVATE resources)
+        # Deploy shared Qt libraries and plugins beside the build-tree executable for manual launch.
+        get_target_property(entrelis_qt_type Qt6::Core TYPE)
+        if(entrelis_qt_type STREQUAL "SHARED_LIBRARY")
+            add_custom_command(TARGET entrelis POST_BUILD
+                COMMAND Qt6::windeployqt --no-translations --no-compiler-runtime
+                        "$<TARGET_FILE:entrelis>"
+                COMMENT "Deploying Qt beside entrelis.exe for manual launch"
+                VERBATIM
+            )
+        endif()
         install(FILES resources/icons/ENTRELIS.ico DESTINATION .)
+        # Deploy Qt separately into the installation layout when installing the app.
         qt_generate_deploy_app_script(
             TARGET entrelis
             OUTPUT_SCRIPT deploy_station

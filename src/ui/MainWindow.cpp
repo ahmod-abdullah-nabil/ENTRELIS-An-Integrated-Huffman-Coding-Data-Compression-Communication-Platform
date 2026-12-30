@@ -199,6 +199,7 @@ private:
     quint64 count_{};
 };
 
+// Run file work off the UI thread and handle its result in the owning widget's thread.
 template<class Work, class Resolve>
 void runJob(QObject* owner, Work work, Resolve resolve)
 {
@@ -1608,6 +1609,7 @@ void Station::openArchive(bool saveAfter)
 }
 
 // Archive verification - decode in the background before displaying the verified result.
+// application::verifyArchive restores to temporary storage; inspectArchive displays the verified preview.
 void Station::verifyPath(const QString& path, bool saveAfter)
 {
     pages_->setCurrentIndex(decoderIndex);
@@ -1694,6 +1696,7 @@ void Station::saveIncoming()
 }
 
 // Build Tree - generate the codebook and size projections without writing an archive.
+// application::analyzeFile handles sources on disk; application::sampleReport handles the built-in preview.
 void Station::analyze()
 {
     job(tr("Building Huffman tree..."), [path = activeSource(), storage = edited_ ? edited_->storage : sampleStorage_] {
@@ -1708,6 +1711,7 @@ void Station::analyze()
 }
 
 // Encode - choose a .huf destination and run the streaming file compressor.
+// application::encodeFile hands the source, destination, and replacement approval to the file pipeline.
 void Station::encode()
 {
     const auto basename = demo_ ? QStringLiteral("sample.huf") : QFileInfo(sourcePath_).completeBaseName() + ".huf";
@@ -1729,6 +1733,7 @@ void Station::encode()
 }
 
 // Decompress / Save .bin - save the complete verified original bytes in either mode.
+// Reuse a verified result when available; otherwise call application::verifyArchive before application::saveRecovered.
 void Station::decode(bool received, bool binaryCopy)
 {
     if (!received && archivePath_.isEmpty()) {
@@ -1772,6 +1777,7 @@ void Station::decode(bool received, bool binaryCopy)
 }
 
 // Send archive - load an existing .huf for transfer without recompressing it.
+// application::readArchiveForTransfer checks the size limit before transmit passes the bytes to TCP.
 void Station::send()
 {
     const auto host = peer_->text();
@@ -1786,6 +1792,7 @@ void Station::send()
 }
 
 // Send message - Huffman-encode typed text in memory before sending it.
+// application::archivePreview serializes the report from application::encodeMessage into a complete message archive.
 void Station::sendMessage()
 {
     const auto text = messageInput_->text();
@@ -1797,6 +1804,7 @@ void Station::sendMessage()
 }
 
 // TCP send handoff - use the same transport for message archives and file archives.
+// ArchiveLink::send takes over framing and delivery once the archive bytes are ready.
 void Station::transmit(const QString& host, quint16 port, const QByteArray& archive)
 {
     transferStats_->clear();
@@ -1862,6 +1870,7 @@ void Station::updateSecurity()
 }
 
 // Receive and verify - acknowledge the transfer only after checking the incoming archive.
+// ArchiveLink::archiveArrived hands off to application::verifyReceived before ArchiveLink::acknowledge reports the result.
 void Station::receive(quint64 ticket, const QByteArray& archive)
 {
     if (receiving_) { link_->acknowledge(ticket, false); return; }

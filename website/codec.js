@@ -24,6 +24,7 @@ function encodeSample(text) {
   }
   if (queue.length) visit(queue[0], 0);
   leaves.sort((a, b) => a.length - b.length || a.byte - b.byte);
+  // BigInt keeps canonical shifts from truncating codewords to 32 bits.
   let value = 0n;
   let previous = 0;
   const codes = new Map();

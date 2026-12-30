@@ -6,6 +6,7 @@ namespace {
 void collectLengths(const HuffmanNode& node, std::uint16_t depth, CodeLengths& lengths) noexcept
 {
     if (!node.left) {
+        // A one-symbol alphabet still needs one bit per occurrence; zero means absent.
         lengths[node.minimumSymbol] = depth == 0 ? 1 : depth;
         return;
     }

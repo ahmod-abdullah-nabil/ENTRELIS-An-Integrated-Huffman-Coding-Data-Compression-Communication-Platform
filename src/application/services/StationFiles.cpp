@@ -39,6 +39,7 @@ void writeNew(const QString& path, const QByteArray& contents)
 }
 
 // Archive verification - decode to temporary storage and reconstruct the report.
+// Both verifyArchive and verifyReceived use FileDecompressor::decompress before exposing a preview.
 VerifiedArchive verify(const QString& path, const std::shared_ptr<QTemporaryDir>& storage)
 {
     if (!storage->isValid()) { throw std::runtime_error(storage->errorString().toStdString()); }

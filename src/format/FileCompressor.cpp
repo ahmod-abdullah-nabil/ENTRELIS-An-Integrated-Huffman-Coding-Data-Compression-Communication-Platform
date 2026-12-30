@@ -40,6 +40,8 @@ private:
 };
 
 // Streaming file compression - analyze on the first pass and encode on the second if saving.
+// FrequencyAnalyzer::analyze counts each chunk; HuffmanTreeBuilder::build derives the tree
+// whose code lengths drive CanonicalCodeGenerator::generate in both modes.
 CompressionSnapshot compressFile(const std::filesystem::path& source, const std::filesystem::path* destination,
                                  bool capture, CompressionObserver* observer, const Replacement& replacement = {})
 {
@@ -78,6 +80,7 @@ CompressionSnapshot compressFile(const std::filesystem::path& source, const std:
     pipeline.complete();
 
     pipeline.start(Stage::GenerateCodes);
+    // Frequency times code length gives the exact payload size without writing any bits.
     for (std::size_t i = 0; i < frequencies.size(); ++i) {
         const auto length = header.codeLengths[i];
         if (length == 0) {
@@ -109,6 +112,7 @@ CompressionSnapshot compressFile(const std::filesystem::path& source, const std:
 
     pipeline.start(Stage::Encode);
     detail::StagedOutput output(*destination, replacement, source);
+    // Write metadata from HufSerializer::serialize before BitWriter packs the payload on the second pass.
     detail::writeBytes(output.stream(), HufSerializer::serialize(header));
 
     input.clear();
@@ -142,10 +146,12 @@ CompressionSnapshot compressFile(const std::filesystem::path& source, const std:
         }
         secondCrc.update(chunk);
     }
+    // Matching frequencies alone would not detect reordered bytes between passes.
     if (writer.bitCount() != header.payloadBits || secondCrc.value() != header.crc32) {
         throw std::runtime_error("Compression source changed between passes");
     }
     capturePreview();
+    // Write the final byte with zero padding; the header counts only meaningful bits.
     detail::writeBytes(output.stream(), std::move(writer).takeBytes());
     if (report) {
         report->codes = std::move(codes);

@@ -30,6 +30,7 @@ HufFileHeader readHeader(std::ifstream& input, std::uint64_t maxOutputBytes)
         }
         bytes.resize(start + static_cast<std::size_t>(input.gcount()));
     };
+    // Read the size probe first, then only the rest of the header, leaving the stream at the payload.
     extend(HufDeserializer::probeSize);
     extend(HufDeserializer::headerSize(bytes));
     return HufDeserializer::deserialize(bytes, static_cast<std::uintmax_t>(size), maxOutputBytes);
@@ -44,6 +45,8 @@ HufFileHeader FileDecompressor::inspect(const std::filesystem::path& source, std
 }
 
 // Decompression backend - decode to staged output and publish only after CRC32 matches.
+// readHeader uses HufDeserializer::deserialize; HuffmanDecodeStream rebuilds the decoding tree
+// from the declared code lengths and emits restored bytes through consume.
 HufFileHeader FileDecompressor::decompress(const std::filesystem::path& source, const std::filesystem::path& destination,
     std::uint64_t maxOutputBytes, std::vector<core::Byte>* payloadPreview, core::FrequencyTable* frequencies) const
 {

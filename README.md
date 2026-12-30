@@ -143,6 +143,8 @@ The codec and CLI use standard C++20. The desktop app adds Qt 6 Widgets, Network
 
 ### Windows desktop
 
+In VS Code with CMake Tools, select a Windows x64 configure preset that points to your Qt kit. Choose **CMake: Build** and build the `entrelis` target. After linking, CMake deploys the shared Qt libraries and plugins beside `entrelis.exe`. Open the executable manually in the preset's build directory. Keep the DLLs and plugin folders with it. Use **CMake: Clean Rebuild** for a full compilation or to restore missing runtime files.
+
 Use **Developer PowerShell for Visual Studio** with the x64 MSVC toolchain, Windows SDK, CMake 3.25+, Ninja, and a matching Qt 6.12.1 or newer Qt 6 MSVC kit. The development preset also needs Qt Test. Adjust the Qt path to your installation.
 
 ```powershell
