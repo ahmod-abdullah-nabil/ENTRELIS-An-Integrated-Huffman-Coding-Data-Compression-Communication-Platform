@@ -10,6 +10,7 @@ function(run_cli)
     set(output "${output}" PARENT_SCOPE)
 endfunction()
 
+# Byte-for-byte comparison - fail the test if the restored file differs from the source.
 function(require_same first second)
     execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${first}" "${second}" COMMAND_ERROR_IS_FATAL ANY)
 endfunction()

@@ -8,6 +8,7 @@
 
 namespace entrelis::core {
 
+// Binary output - pack each bit into a byte, most significant bit first.
 void BitWriter::writeBit(bool bit)
 {
     if (bitCount_ == std::numeric_limits<std::uint64_t>::max()) {

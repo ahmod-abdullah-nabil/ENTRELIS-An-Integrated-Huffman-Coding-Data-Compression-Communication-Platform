@@ -84,6 +84,7 @@ HufFileHeader FileDecompressor::decompress(const std::filesystem::path& source, 
     }
     decoder.finish();
     flush();
+    // CRC32 verification - reject mismatched restored bytes before publishing the file.
     if (crc.value() != header.crc32) {
         throw std::invalid_argument(".huf CRC32 mismatch");
     }
