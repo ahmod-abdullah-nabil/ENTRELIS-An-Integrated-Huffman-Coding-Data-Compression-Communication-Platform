@@ -44,6 +44,8 @@ The shell uses Qt Test to verify nine views, log visibility, persisted preferenc
 
 Direct decompression tests open the bundled English archive in a fresh station, start on the Decompression page and recover an empty file after canceling a save. The binary fixture repeats all 256 byte values 300 times. Both save actions must reproduce all 76,800 bytes, including data beyond the 4 KiB preview. Tests check CRC failure, both choices in the replacement prompt, archive and code table replacement, protection of the active archive, and binary exports from Playground and both receiving stations.
 
+On Windows, building `entrelis_shell_tests` also copies the matching offscreen plugin beside the test executable when the shared Qt kit provides it. Set `QT_QPA_PLATFORM=offscreen` in the test process to reproduce headless behavior without configuring a separate plugin path. Use the Windows platform for screenshot capture and desktop layout checks.
+
 Settings tests reopen a station to verify the startup page, folder suggestions, automatic analysis, optional peer memory and shortcut bindings. They check duplicate shortcuts, cancellation and restoration of defaults with a live loopback listener and an open sample.
 
 The layout tests drag horizontal and vertical dividers, move them by keyboard, check paired table alignment, resize a code column and verify sorting. They reopen a station with saved sizes, hide and reopen the log, and confirm that resetting the layout preserves a verified archive and an unsent message. The screenshot run also captures a resized Studio and Network Center when the layout tests run with `ENTRELIS_SCREENSHOTS` set.

@@ -22,6 +22,18 @@ if(ENTRELIS_BUILD_GUI)
     find_package(Qt6 6.12.1 REQUIRED COMPONENTS Test)
     qt_add_executable(entrelis_shell_tests gui/StationTest.cpp)
     target_link_libraries(entrelis_shell_tests PRIVATE entrelis_ui Qt6::Test)
+    if(WIN32 AND TARGET Qt6::QOffscreenIntegrationPlugin)
+        get_target_property(entrelis_offscreen_type Qt6::QOffscreenIntegrationPlugin TYPE)
+        if(entrelis_offscreen_type STREQUAL "MODULE_LIBRARY")
+            add_custom_command(TARGET entrelis_shell_tests POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:entrelis_shell_tests>/platforms"
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "$<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>"
+                    "$<TARGET_FILE_DIR:entrelis_shell_tests>/platforms"
+                VERBATIM
+            )
+        endif()
+    endif()
     add_test(NAME entrelis.shell COMMAND entrelis_shell_tests)
     qt_add_executable(entrelis_link_tests networking/DuplexTest.cpp)
     target_link_libraries(entrelis_link_tests PRIVATE entrelis_transfer entrelis_station Qt6::Test)
