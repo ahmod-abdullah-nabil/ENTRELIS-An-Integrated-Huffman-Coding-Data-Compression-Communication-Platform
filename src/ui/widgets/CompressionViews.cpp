@@ -376,6 +376,22 @@ public:
         setAccessibleName(text("Canonical Huffman tree"));
     }
 
+    ~TreeView() override
+    {
+        // Clearing selected items during scene destruction can emit selectionChanged.
+        disconnect(selectionChanged_);
+    }
+
+    void showSelectionDetails(QLabel* details)
+    {
+        selectionChanged_ = connect(scene(), &QGraphicsScene::selectionChanged, details, [this, details] {
+            const auto items = scene()->selectedItems();
+            trace(items.isEmpty() ? QString{} : items.front()->data(1).toString());
+            if (!items.isEmpty()) { details->setText(items.front()->data(0).toString()); }
+            else { details->setText(text("Left = 0     •     Right = 1     •     Leaf = byte and count")); }
+        });
+    }
+
     void showScale(QLabel* percent)
     {
         percent_ = percent;
@@ -646,6 +662,7 @@ protected:
     }
 
 private:
+    QMetaObject::Connection selectionChanged_;
     QLabel* percent_{};
     std::vector<QGraphicsLineItem*> route_;
     qreal travel_{-1};
@@ -888,12 +905,7 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
         }
         layout->addWidget(tree, 1);
         layout->addWidget(details);
-        connect(tree->scene(), &QGraphicsScene::selectionChanged, details, [tree, details] {
-            const auto items = tree->scene()->selectedItems();
-            tree->trace(items.isEmpty() ? QString{} : items.front()->data(1).toString());
-            if (!items.isEmpty()) { details->setText(items.front()->data(0).toString()); }
-            else { details->setText(text("Left = 0     •     Right = 1     •     Leaf = byte and count")); }
-        });
+        tree->showSelectionDetails(details);
         updateView_ = [=, this](const format::CompressionSnapshot& report) {
             tree->setReport(report);
             const bool populated = report && report->originalSize;
