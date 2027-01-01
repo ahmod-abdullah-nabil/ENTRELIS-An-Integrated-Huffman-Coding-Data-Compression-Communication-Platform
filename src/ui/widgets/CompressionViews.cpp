@@ -109,7 +109,7 @@ public:
     {
         if (orientation != Qt::Horizontal || role != Qt::DisplayRole) { return {}; }
         if (compact_) {
-            const std::array headings{text("Char"), text("Byte"), canonical_ ? text("Code") : text("Count"),
+            const std::array headings{text("Symbol"), text("Byte"), canonical_ ? text("Code") : text("Count"),
                 canonical_ ? text("Length") : text("Share"), text("Bits")};
             return headings.at(section);
         }
@@ -683,7 +683,7 @@ CompressionAnalysis::CompressionAnalysis(QWidget* parent, View view, bool compac
     }
     const auto title = treeView ? tr("Huffman Tree") :
         canonical ? tr("Huffman Code Table") :
-                    (compact ? tr("Character Frequency") : tr("Frequency Analysis"));
+                    (compact ? tr("Byte Frequency") : tr("Frequency Analysis"));
     auto* heading = new QLabel(title, this);
     heading->setProperty("role", compact ? "sectionHeading" : "pageHeading");
     toolbar->addWidget(heading);
