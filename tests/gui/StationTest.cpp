@@ -239,7 +239,7 @@ private slots:
         QVERIFY(selector->text().contains("192.0.2.42"));
         for (auto* action : menu->actions()) { QVERIFY(!action->isChecked()); }
         listen->clear();
-        QCOMPARE(selector->text(), QStringLiteral("Local addresses"));
+        QCOMPARE(selector->accessibleName(), QStringLiteral("Local addresses"));
         listen->setText("0.0.0.0");
         QVERIFY(selector->text().contains("All IPv4"));
         window.findChild<QAction*>("targetSelf")->trigger();
